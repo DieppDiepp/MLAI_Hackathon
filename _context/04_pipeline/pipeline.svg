@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" font-family="Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#44544E"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C0392B"/></marker>
+  </defs>
+  <rect width="1200" height="520" fill="#FFFFFF"/>
+
+  <!-- inputs -->
+  <text x="30" y="40" font-size="17" font-weight="bold" fill="#0F7B5F">ĐẦU VÀO</text>
+  <g font-size="15" fill="#222">
+    <rect x="30" y="60" width="200" height="60" rx="8" fill="#EEF5F2" stroke="#9FC3B5"/>
+    <text x="130" y="86" text-anchor="middle">Ảnh chụp</text><text x="130" y="106" text-anchor="middle">từng tầng</text>
+    <rect x="30" y="140" width="200" height="60" rx="8" fill="#EEF5F2" stroke="#9FC3B5"/>
+    <text x="130" y="166" text-anchor="middle">Sơ đồ thoát nạn</text><text x="130" y="186" text-anchor="middle">PCCC mỗi tầng</text>
+    <rect x="30" y="220" width="200" height="60" rx="8" fill="#EEF5F2" stroke="#9FC3B5"/>
+    <text x="130" y="246" text-anchor="middle">Thông tin bệnh viện</text><text x="130" y="266" text-anchor="middle">trên internet</text>
+  </g>
+  <path d="M230,90 L270,170 M230,170 L270,170 M230,250 L270,170" stroke="#44544E" stroke-width="2" fill="none"/>
+  <path d="M270,170 L300,170" stroke="#44544E" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- generator -->
+  <rect x="305" y="110" width="200" height="120" rx="10" fill="#0F7B5F"/>
+  <text x="405" y="145" text-anchor="middle" font-size="19" font-weight="bold" fill="#fff">1. Generator</text>
+  <text x="405" y="172" text-anchor="middle" font-size="14" fill="#fff">AI dựng nhiều bản</text>
+  <text x="405" y="192" text-anchor="middle" font-size="14" fill="#fff">nháp bản đồ độc lập,</text>
+  <text x="405" y="212" text-anchor="middle" font-size="14" fill="#fff">bỏ phiếu giữ phần khớp</text>
+  <path d="M505,170 L545,170" stroke="#44544E" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- verifier -->
+  <rect x="550" y="110" width="200" height="120" rx="10" fill="#1F5F8B"/>
+  <text x="650" y="145" text-anchor="middle" font-size="19" font-weight="bold" fill="#fff">2. Verifier</text>
+  <text x="650" y="172" text-anchor="middle" font-size="14" fill="#fff">AI khác kiểm tra lại</text>
+  <text x="650" y="192" text-anchor="middle" font-size="14" fill="#fff">với ảnh gốc, cộng</text>
+  <text x="650" y="212" text-anchor="middle" font-size="14" fill="#fff">các luật kiểm tra</text>
+  <path d="M750,170 L790,170" stroke="#44544E" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- decision -->
+  <polygon points="865,115 940,170 865,225 790,170" fill="#FFF6E0" stroke="#D9A21B" stroke-width="2"/>
+  <text x="865" y="166" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">Còn lỗi?</text>
+  <text x="865" y="186" text-anchor="middle" font-size="12" fill="#555">(danh sách lỗi)</text>
+
+  <!-- output -->
+  <path d="M940,170 L985,170" stroke="#44544E" stroke-width="2" marker-end="url(#a)"/>
+  <text x="962" y="160" text-anchor="middle" font-size="13" fill="#0F7B5F" font-weight="bold">Không</text>
+  <rect x="990" y="110" width="180" height="120" rx="10" fill="#EEF5F2" stroke="#0F7B5F" stroke-width="2"/>
+  <text x="1080" y="148" text-anchor="middle" font-size="17" font-weight="bold" fill="#0F7B5F">Bản đồ số</text>
+  <text x="1080" y="172" text-anchor="middle" font-size="14" fill="#222">từng tầng, từng tòa,</text>
+  <text x="1080" y="192" text-anchor="middle" font-size="14" fill="#222">mỗi thông tin đều</text>
+  <text x="1080" y="212" text-anchor="middle" font-size="14" fill="#222">có nguồn gốc</text>
+
+  <!-- refiner loop -->
+  <path d="M865,225 L865,330" stroke="#C0392B" stroke-width="2" marker-end="url(#r)"/>
+  <text x="880" y="280" font-size="13" fill="#C0392B" font-weight="bold">Có</text>
+  <rect x="765" y="335" width="200" height="100" rx="10" fill="#C0392B"/>
+  <text x="865" y="370" text-anchor="middle" font-size="19" font-weight="bold" fill="#fff">3. Refiner</text>
+  <text x="865" y="396" text-anchor="middle" font-size="14" fill="#fff">chỉ sửa đúng phần lỗi,</text>
+  <text x="865" y="416" text-anchor="middle" font-size="14" fill="#fff">giữ nguyên phần đúng</text>
+  <path d="M765,385 L650,385 L650,235" stroke="#C0392B" stroke-width="2" fill="none" stroke-dasharray="7 5" marker-end="url(#r)"/>
+  <text x="560" y="410" font-size="14" fill="#C0392B" font-weight="bold">Vòng phản hồi</text>
+  <text x="560" y="430" font-size="13" fill="#C0392B">kiểm tra lại sau mỗi lần sửa</text>
+
+  <!-- ask human -->
+  <path d="M965,385 L1080,385 L1080,410" stroke="#44544E" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <rect x="985" y="415" width="190" height="80" rx="10" fill="#FFF6E0" stroke="#D9A21B" stroke-width="2"/>
+  <text x="1080" y="445" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">Hỏi team</text>
+  <text x="1080" y="468" text-anchor="middle" font-size="13" fill="#444">khi sửa mãi chưa xong</text>
+  <text x="1080" y="485" text-anchor="middle" font-size="13" fill="#444">hoặc thiếu dữ liệu</text>
+</svg>
