@@ -7,12 +7,22 @@ Dự thi hackathon Tasco "Xây dựng lớp ứng dụng cho bản đồ của n
 
 - `_context/`: bối cảnh dự án, quyết định, spec. Bắt đầu đọc từ `_context/README.md`.
 - `generate_map_pipeline/`: pipeline sinh JSON bản đồ từ ảnh sơ đồ tầng và dữ liệu đi bộ.
+- `data/`: dữ liệu thô, không commit. Cách tổ chức xem `data/README.md`.
 
-App Android nằm ở repo hoặc thư mục riêng do SWE khởi tạo.
+App Android nằm ở repo khác do SWE quản lý.
 
 ## Chạy thử
 
+Cần cài [uv](https://docs.astral.sh/uv/). uv tự tải Python 3.13 và cài thư viện theo `pyproject.toml`.
+
 ```bash
-py -3.13 -m pip install -r generate_map_pipeline/requirements.txt
-py -3.13 generate_map_pipeline/tools/pdr_phyphox.py data/<thư mục export phyphox>
+uv sync
+```
+
+```bash
+uv run generate_map_pipeline/tools/pdr_phyphox.py data/<thư mục export phyphox>
+```
+
+```bash
+uv run pytest
 ```
