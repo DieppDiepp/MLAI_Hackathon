@@ -1,0 +1,32 @@
+# Dữ liệu thô: ảnh, ghi âm, video, file phyphox. Lưu trên Drive hoặc R2 (D7).
+data/
+*.zip
+*.heic
+*.HEIC
+*.jpg
+*.jpeg
+*.JPG
+*.m4a
+*.mp3
+*.wav
+*.mp4
+*.mov
+*.MOV
+
+# Kết quả chạy pipeline, chỉ giữ bản đã chốt ở maps/
+generate_map_pipeline/runs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Bí mật
+.env
+*.env.local
+
+# File tạm của Office và hệ điều hành
+~$*
+.DS_Store
+Thumbs.db
