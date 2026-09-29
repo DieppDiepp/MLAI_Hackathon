@@ -17,8 +17,8 @@ Chạy một lần cho mỗi bệnh viện trên máy local, không cần server
 ## Luồng dự kiến (Case 1: bệnh viện có sơ đồ tầng)
 
 1. Nắn phẳng ảnh bảng sơ đồ, rồi code xử lý ảnh tách các khung phòng theo màu.
-2. Claude đọc chữ và gán nhãn cho từng khung, chạy 3 lần rồi bỏ phiếu.
-3. Kiểm tra lớp 1 bằng code, lớp 2 bằng Codex nhìn ảnh vẽ đè. Claude sửa đúng lỗi được báo, tối đa 3 vòng.
+2. Codex (`codex exec`) đọc chữ và gán nhãn cho từng khung, chạy 3 lần rồi bỏ phiếu.
+3. Kiểm tra lớp 1 bằng code, lớp 2 bằng Codex với model khác, nhìn ảnh vẽ đè. Codex sửa đúng lỗi được báo, tối đa 3 vòng.
 4. Gắn tỉ lệ mét từ dữ liệu phyphox, code dựng đồ thị đường đi, xuất JSON và `index.html`.
 
 Input, output và schema JSON: `_context/04_pipeline/io_spec.md`. Cấu trúc dữ liệu thô: `data/README.md`.

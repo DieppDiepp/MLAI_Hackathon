@@ -28,7 +28,7 @@ App Android nằm ở repo khác do SWE quản lý. Hai bên nối với nhau qu
    - tình trạng git (nhánh, đã commit hay chưa, đã push hay chưa).
 5. **Commit và pull request không ghi Claude là đồng tác giả.** Không thêm dòng `Co-Authored-By` của Claude, không thêm Claude làm contributor, không thêm dòng "Generated with Claude Code".
 6. **Git.** Chỉ commit khi Nguyên yêu cầu. Lời commit, tiêu đề và mô tả pull request viết tiếng Anh. Mỗi việc làm trên một nhánh phụ tạo từ `main` (`git checkout -b <tên nhánh>`), không commit thẳng lên `main`. Nguyên squash merge nhánh phụ vào `main`.
-7. **Báo trước khi chạy tác vụ tốn credit.** Trước khi chạy Codex CLI (credit OpenAI có hạn: 100 USD) hoặc chạy Claude nhiều lần trên nhiều ảnh, báo Nguyên: chạy gì, trên bao nhiêu file, ước tính tốn bao nhiêu. Chờ đồng ý rồi mới chạy.
+7. **Báo trước khi chạy tác vụ tốn credit.** Mọi bước gọi model trong pipeline chạy bằng Codex CLI (`codex exec`), dùng credit OpenAI có hạn: 100 USD. Claude chỉ dùng để code và thiết kế, không gọi Claude trong pipeline. Trước mỗi lần chạy Codex, báo Nguyên: chạy gì, trên bao nhiêu file, ước tính tốn bao nhiêu. Chờ đồng ý rồi mới chạy.
 8. **Kiểm thử.** Dùng pytest, dữ liệu kiểm thử là fixture lấy từ bộ đáp án gán tay (ground truth) trong `generate_map_pipeline/tests/`. Làm ground truth trước, viết test sau.
 
 ## Quy tắc về dữ liệu và code

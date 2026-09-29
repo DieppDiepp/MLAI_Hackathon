@@ -13,6 +13,7 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Mỗi tầng một bảng, ghép các tầng kiểu gì? | Thang máy và thang bộ nằm cùng vị trí ở mọi tầng. Dùng chúng làm điểm căn để ghép |
 | Bệnh viện đổi phòng thì sao? | Chụp lại bảng của tầng đó, chạy lại pipeline cho riêng tầng đó. Mỗi thực thể có ngày và nguồn ảnh, biết dữ liệu cũ tới đâu |
 | Chi phí và thời gian cho một bệnh viện? | Ước tính 100 USD chi phí AI (D11). Thời gian khảo sát và chạy pipeline sẽ đo thật ở Hoàn Mỹ Thủ Đức |
+| AI vừa sinh vừa tự chấm thì có khách quan không? | Có 3 lớp độc lập với bước sinh. Lớp 1 là code kiểm tra theo luật (tên trùng, khung chồng nhau, tầng thiếu thang nối), không dùng AI. Lớp 2 dùng model khác, nhìn ảnh vẽ đè khung lên sơ đồ gốc chứ không đọc lại câu trả lời cũ. Cuối cùng so với đáp án gán tay của tầng 2 |
 | Làm tay có nhanh hơn không? | Một tầng có khoảng 70 thực thể. Làm tay được cho 1 bệnh viện, không mở rộng được ra nhiều bệnh viện. Pipeline có đo độ chính xác so với bản làm tay |
 
 ## Định vị bằng bước chân

@@ -38,9 +38,5 @@ Thư mục làm việc: `data/<mã bệnh viện>/`. Cây thư mục đích, quy
 Chạy từ gốc repo. Báo Nguyên số file trong inbox và ước tính chi phí trước khi chạy (quy tắc 7 trong `AGENTS.md`).
 
 ```bash
-claude -p "Đọc và làm theo generate_map_pipeline/prompts/sort_inbox.md cho bệnh viện hoanmy_thuduc"
-```
-
-```bash
-codex exec --full-auto "Đọc và làm theo generate_map_pipeline/prompts/sort_inbox.md cho bệnh viện hoanmy_thuduc"
+codex exec -s workspace-write "Đọc và làm theo generate_map_pipeline/prompts/sort_inbox.md cho bệnh viện hoanmy_thuduc"
 ```

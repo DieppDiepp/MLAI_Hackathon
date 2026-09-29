@@ -7,7 +7,7 @@ Mỗi quyết định ghi ngày chốt. Khi một quyết định thay đổi, s
 | D1 | Repo này chứa `_context/` và `generate_map_pipeline/` (Nguyên, AIE). App Android do SWE tự khởi tạo riêng. Hai bên nối qua file JSON bản đồ. | 2026-09-28 |
 | D2 | Pipeline và AI viết bằng Python. App là Android, do SWE chọn công nghệ. | 2026-09-28 |
 | D3 | Pipeline sinh bản đồ chạy batch trên máy local, chạy một lần cho mỗi bệnh viện. Output đẩy lên Cloudflare R2. Backend đọc từ R2. | 2026-09-24 |
-| D4 | Claude Code (tài khoản Max 5x) làm generator và refiner. Codex (credit của BTC) làm verifier lớp 2. Model chấm phải khác model sinh. | 2026-09-24 |
+| D4 | Mọi bước gọi model trong pipeline (generate, verify lớp 2, refine, xếp inbox) chạy bằng Codex CLI (`codex exec`), dùng credit OpenAI 100 USD. Claude (gói Pro) chỉ dùng để code và thiết kế trong phiên chat, không gọi trong pipeline. Bước verify dùng model hoặc cấu hình khác bước generate (chọn bằng `-m`), và luôn có lớp kiểm tra bằng code không phụ thuộc model. | 2026-09-29 |
 | D5 | Schema bản đồ do Nguyên và Claude chốt. Schema chỉ cần vị trí, không cần polygon chính xác. Mỗi thực thể lưu nguồn gốc. | 2026-09-24 |
 | D6 | Demo 1 đến 2 bệnh viện, mỗi bệnh viện 1 đến 3 tòa. Ưu tiên Hoàn Mỹ Thủ Đức (xem D13). | 2026-09-28 |
 | D7 | Dữ liệu thô (ảnh, video) lưu trên R2 hoặc Google Drive. Không đưa lên git. | 2026-09-24 |
@@ -16,10 +16,10 @@ Mỗi quyết định ghi ngày chốt. Khi một quyết định thay đổi, s
 | D11 | Ước tính chi phí AI cho mỗi bệnh viện là 100 USD. | 2026-09-25 |
 | D12 | Khảo sát hành lang bằng ghi âm tả đường kèm phyphox, thay cho quay video. Video chỉ dùng ở chỗ phức tạp. | 2026-09-26 |
 | D13 | Chia 2 trường hợp. Case 1 (làm trước): bệnh viện Hoàn Mỹ có sơ đồ tầng dán ở mỗi tầng. Số hóa sơ đồ thành JSON và HTML, đi hết lối đi bằng phyphox để lấy dữ liệu định vị, tập trung vào tính năng dẫn đường. Case 2 (làm sau): BV Đa khoa khu vực Thủ Đức không có sơ đồ, dùng ghi âm tả đường kèm phyphox. | 2026-09-26 |
-| D14 | Pipeline không dùng Docker hay docker compose. Chạy bằng Python trên máy local, gọi `claude -p` và Codex CLI bằng tài khoản đã đăng nhập sẵn. Kết quả là JSON bản đồ, đẩy lên R2 hoặc commit vào `generate_map_pipeline/maps/`. Chỉ đóng image khi cần chạy trên máy khác. | 2026-09-28 |
+| D14 | Pipeline không dùng Docker hay docker compose. Chạy bằng Python trên máy local, gọi Codex CLI (`codex exec`) bằng tài khoản đã đăng nhập sẵn. Kết quả là JSON bản đồ, đẩy lên R2 hoặc commit vào `generate_map_pipeline/maps/`. Chỉ đóng image khi cần chạy trên máy khác. | 2026-09-28 |
 | D15 | Git: mỗi việc một nhánh phụ tạo từ `main`, Nguyên squash merge vào `main`. Chỉ commit khi Nguyên yêu cầu, lời commit và pull request tiếng Anh, không ghi Claude là đồng tác giả. | 2026-09-29 |
 | D16 | Ảnh sơ đồ tầng đã nắn phẳng được commit vào repo (`generate_map_pipeline/maps/<bệnh viện>/plans/`), vì repo để private. Ảnh gốc vẫn không commit. | 2026-09-29 |
-| D17 | Dữ liệu khảo sát đổ chung vào `data/<bệnh viện>/inbox/`. Agent (Claude hoặc Codex) xếp vào cây thư mục định sẵn theo `generate_map_pipeline/prompts/sort_inbox.md`. Ảnh bảng thông tin và tài liệu được chép chữ ra md trong `info/`, làm dữ liệu cho chatbot. | 2026-09-29 |
+| D17 | Dữ liệu khảo sát đổ chung vào `data/<bệnh viện>/inbox/`. Codex (`codex exec`) xếp vào cây thư mục định sẵn theo `generate_map_pipeline/prompts/sort_inbox.md`. Ảnh bảng thông tin và tài liệu được chép chữ ra md trong `info/`, làm dữ liệu cho chatbot. | 2026-09-29 |
 | D18 | Codex chạy bằng credit OpenAI 100 USD qua Codex CLI. Báo Nguyên trước mỗi lần chạy tốn credit. | 2026-09-29 |
 | D19 | Kiểm thử bằng pytest, fixture lấy từ ground truth gán tay. Làm ground truth tầng 2 Hoàn Mỹ trước. | 2026-09-29 |
 | D20 | Môi trường Python quản lý bằng uv. `pyproject.toml` và `uv.lock` ở gốc repo, Python 3.13. Bỏ `requirements.txt`. | 2026-09-29 |
