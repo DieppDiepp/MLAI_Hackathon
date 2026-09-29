@@ -126,6 +126,8 @@ sorted/thuduc/
   manifest.csv             file, giờ, tòa, tầng, loại, người chụp, ghi chú
 ```
 
+Với Case 1 (Hoàn Mỹ Thủ Đức), không cần chia thư mục như trên. Đổ hết file vào `data/hoanmy_thuduc/inbox/`, agent tự xếp theo `data/README.md` ở gốc repo. Chụp thêm bảng giá, giờ làm việc, quy trình, thông báo, tờ hướng dẫn để làm dữ liệu cho chatbot.
+
 Việc cần làm ngay sau buổi khảo sát:
 - [ ] Tải toàn bộ file lên `raw/` trong ngày.
 - [ ] Tải `notes.txt` lên cùng thư mục.

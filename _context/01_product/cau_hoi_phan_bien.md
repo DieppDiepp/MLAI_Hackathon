@@ -1,0 +1,26 @@
+# Câu hỏi phản biện và cách rào trước
+
+Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả lời hoặc giải pháp đã thiết kế. Thêm câu mới mỗi khi thiết kế một phần mới.
+
+## Số hóa sơ đồ tầng
+
+| Câu hỏi | Trả lời |
+|---|---|
+| Sơ đồ dán tường có vẽ đúng tỉ lệ không? | Không chắc. Vì vậy tọa độ lưu theo pixel của ảnh, tỉ lệ mét lưu riêng và đo bằng dữ liệu đi bộ thực tế, kèm sai số. Chỉ dẫn đường luôn dựa vào mốc nhìn thấy ("đi qua quầy điều dưỡng, rẽ trái"), nên sai vài mét vẫn dùng được |
+| AI đọc sai tên phòng thì sao? | Chạy AI 3 lần rồi bỏ phiếu. Một model khác (Codex) kiểm tra lại. Mỗi phòng lưu số phiếu và nguồn ảnh. Phòng có độ tin cậy thấp được người kiểm tra |
+| AI vẽ khung phòng có chính xác không? | Khung không do AI vẽ. Code xử lý ảnh tách khung theo màu, chính xác tới pixel. AI chỉ đọc chữ và gán nhãn |
+| Sơ đồ không vẽ cửa phòng, làm sao dẫn đường tới cửa? | Cửa được suy ra từ cạnh khung giáp hành lang, đánh dấu là suy đoán. Ảnh biển phòng và dữ liệu đi bộ xác nhận lại |
+| Mỗi tầng một bảng, ghép các tầng kiểu gì? | Thang máy và thang bộ nằm cùng vị trí ở mọi tầng. Dùng chúng làm điểm căn để ghép |
+| Bệnh viện đổi phòng thì sao? | Chụp lại bảng của tầng đó, chạy lại pipeline cho riêng tầng đó. Mỗi thực thể có ngày và nguồn ảnh, biết dữ liệu cũ tới đâu |
+| Chi phí và thời gian cho một bệnh viện? | Ước tính 100 USD chi phí AI (D11). Thời gian khảo sát và chạy pipeline sẽ đo thật ở Hoàn Mỹ Thủ Đức |
+| Làm tay có nhanh hơn không? | Một tầng có khoảng 70 thực thể. Làm tay được cho 1 bệnh viện, không mở rộng được ra nhiều bệnh viện. Pipeline có đo độ chính xác so với bản làm tay |
+
+## Định vị bằng bước chân
+
+| Câu hỏi | Trả lời |
+|---|---|
+| Mỗi người bước dài ngắn khác nhau? | Khi khảo sát: người đi khảo sát đo chiều dài bước của mình trên đoạn 10 m đã đo. Khi người dùng dùng app: mỗi lần người dùng xác nhận đã tới một mốc, app biết quãng đường thật và số bước, từ đó tự chỉnh chiều dài bước của người đó |
+| Người già đi chậm, bước ngắn, dừng nhiều? | Cùng cách trên. Ngoài ra đếm bước chỉ để ước lượng. Vị trí được chốt lại mỗi khi gặp mốc |
+| La bàn điện thoại bị nhiễu trong nhà? | Hành lang bệnh viện phần lớn vuông góc. Hướng đi được làm tròn về 4 trục của hành lang. Thử thực tế: sai số khép vòng giảm từ 10,8 m còn 4,1 m |
+| Cầm điện thoại khác nhau (trong túi, cầm tay)? | Bản demo giả định cầm tay nhìn màn hình, vì người dùng đang xem chỉ đường. Ghi rõ là giới hạn |
+| Sao không dùng GPS? | GPS trong nhà sai từ 13 đến 262 m trong lần thử, và không biết tầng |

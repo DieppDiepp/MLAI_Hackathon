@@ -1,5 +1,6 @@
 # Dữ liệu thô: ảnh, ghi âm, video, file phyphox. Lưu trên Drive hoặc R2 (D7).
-data/
+data/*
+!data/README.md
 *.zip
 *.heic
 *.HEIC
