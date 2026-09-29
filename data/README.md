@@ -8,7 +8,7 @@ Thư mục này không được commit, trừ file README này. Bản gốc lưu
    - File đã biết tầng thì có thể để trong thư mục con mang tên tầng: `inbox/T2/`, `inbox/T3/`. Agent tin thư mục này, không đoán tầng nữa.
    - File lộn xộn, chưa biết tầng thì để thẳng trong `inbox/`. Agent tự đoán tầng.
    - Chỉ dùng thư mục con theo tầng (`T1`, `T2`, ...) hoặc `bld` (không thuộc tầng nào). Không cần chia theo loại ảnh.
-2. Chạy agent (Claude Code hoặc Codex) với hướng dẫn trong `generate_map_pipeline/prompts/sort_inbox.md`.
+2. Chạy Codex (`codex exec`) với hướng dẫn trong `generate_map_pipeline/prompts/sort_inbox.md`.
 3. Agent xem từng file, xếp vào cây thư mục bên dưới, đổi tên theo quy ước, ghi một dòng vào `manifest.csv`. Với ảnh bảng thông tin và tài liệu, agent chép lại chữ thành file md để sau này làm dữ liệu cho chatbot.
 4. File agent không chắc được ghi vào `review.md` để người kiểm tra.
 

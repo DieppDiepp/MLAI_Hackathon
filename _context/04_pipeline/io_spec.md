@@ -144,11 +144,11 @@ Kết quả trung gian nằm trong `generate_map_pipeline/runs/<mã bệnh việ
 |---|---|---|---|---|
 | 1 | Nắn phẳng ảnh: kéo 4 góc bảng về thành hình chữ nhật, bỏ phần tường xung quanh | Ảnh chụp bảng | `plan_rect.png` | Code (OpenCV). Người bấm 4 góc nếu code tìm sai |
 | 2 | Tìm khung phòng: tách các vùng màu khỏi nền | `plan_rect.png` | `cv_boxes.json`: tọa độ khung, màu | Code |
-| 3 | Đọc chữ và gán nhãn: đọc tên phòng, biểu tượng, gán vào từng khung. Tìm khu vực, lối thoát hiểm, "Bạn ở đây" | `plan_rect.png`, ảnh cận, `cv_boxes.json` | `llm_run_1.json` ... `llm_run_N.json` | Claude, chạy N lần (N = 3) |
+| 3 | Đọc chữ và gán nhãn: đọc tên phòng, biểu tượng, gán vào từng khung. Tìm khu vực, lối thoát hiểm, "Bạn ở đây" | `plan_rect.png`, ảnh cận, `cv_boxes.json` | `llm_run_1.json` ... `llm_run_N.json` | Codex (`codex exec`), chạy N lần (N = 3) |
 | 4 | Bỏ phiếu: gộp N lần chạy theo từng khung | Các file ở bước 3 | `merged.json` kèm số phiếu | Code |
 | 5 | Kiểm tra lớp 1 | `merged.json` | `check_report.json` | Code: đúng schema, tên không trùng, mỗi tầng có thang nối, khung không chồng nhau |
 | 6 | Kiểm tra lớp 2 | Ảnh vẽ khung đè lên ảnh gốc | Danh sách lỗi | Codex nhìn ảnh và báo khung sai, tên sai |
-| 7 | Sửa lỗi | `merged.json` và danh sách lỗi | `merged.json` bản mới | Claude, chỉ sửa đúng chỗ bị báo, tối đa 3 vòng. Còn lỗi thì hỏi team |
+| 7 | Sửa lỗi | `merged.json` và danh sách lỗi | `merged.json` bản mới | Codex, chỉ sửa đúng chỗ bị báo, tối đa 3 vòng. Còn lỗi thì hỏi team |
 | 8 | Gắn tỉ lệ mét | `merged.json`, dữ liệu phyphox | `px_per_m`, `north_deg`, sai số | Code |
 | 9 | Dựng đồ thị đường đi | Vùng đi được, vị trí cửa, thang | `nav_graph` | Code |
 | 10 | Xuất file | Toàn bộ trên | `floors/*.json`, `building.json`, `index.html` | Code |
