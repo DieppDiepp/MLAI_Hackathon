@@ -5,7 +5,7 @@ Thư mục làm việc: `data/<mã bệnh viện>/`. Cây thư mục đích, quy
 
 ## Quy tắc cứng
 
-- Chỉ di chuyển và đổi tên file. Không sửa nội dung, không nén, không xóa file nào.
+- Được đổi tên và di chuyển file trong `data/<mã bệnh viện>/`. Chỉ vậy thôi. Không sửa nội dung, không nén, không xóa file nào.
 - Không gửi file ra bất kỳ dịch vụ bên ngoài nào.
 - Ghi `manifest.csv` ngay sau mỗi file, để lỡ dừng giữa chừng thì chạy lại được.
 - Nếu `sha1` của file đã có trong `manifest.csv`, file đó là bản trùng. Chuyển nó vào `review.md` với lý do "trùng", không xếp lần nữa.
@@ -13,7 +13,7 @@ Thư mục làm việc: `data/<mã bệnh viện>/`. Cây thư mục đích, quy
 
 ## Các bước
 
-1. Liệt kê file trong `inbox/`, sắp theo giờ chụp (EXIF, nếu không có thì dùng giờ trong tên file hoặc giờ sửa file).
+1. Liệt kê file trong `inbox/`, kể cả thư mục con theo tầng (`inbox/T2/`, `inbox/bld/`). Sắp theo giờ chụp (EXIF, nếu không có thì dùng giờ trong tên file hoặc giờ sửa file).
 2. Với mỗi file, tính `sha1` rồi xử lý theo loại:
    - **HEIC:** đổi sang JPG bằng `ffmpeg -i in.heic -q:v 2 out.jpg`, chuyển file HEIC vào `heic_originals/`, tiếp tục với bản JPG.
    - **Ảnh:** mở ảnh và xem nội dung, rồi chọn `kind`:
@@ -26,10 +26,11 @@ Thư mục làm việc: `data/<mã bệnh viện>/`. Cây thư mục đích, quy
    - **Ghi âm (m4a, mp3):** không nghe được nội dung. Ghép với lần đi phyphox có giờ bắt đầu gần nhất (lệch dưới 2 phút) và chép vào cùng thư mục đó. Không ghép được thì để ở `floors/<tầng>/other/` và ghi vào `review.md`.
    - **Ghi chú (txt):** đọc để lấy thông tin tầng và mốc, chép vào thư mục bệnh viện.
 3. Xác định tầng:
-   - Ảnh có ghi số tầng (bảng sơ đồ, biển số tầng) thì lấy số đó.
-   - Ảnh không có số tầng thì lấy tầng của ảnh có số tầng gần nhất chụp trước nó, và ghi `confidence: medium`.
+   - File nằm trong thư mục con theo tầng thì lấy tầng đó, ghi `floor_from: folder`, `confidence: high`. Nếu ảnh ghi số tầng khác với thư mục, vẫn giữ theo thư mục nhưng thêm vào `review.md`.
+   - File để thẳng trong inbox, ảnh có ghi số tầng (bảng sơ đồ, biển số tầng) thì lấy số đó, ghi `floor_from: image`.
+   - Ảnh không có số tầng thì lấy tầng của ảnh có số tầng gần nhất chụp trước nó, ghi `floor_from: time`, `confidence: medium`.
    - Nếu hai ảnh có số tầng trước và sau khác nhau và cách nhau ít phút, ghi `confidence: low` và thêm vào `review.md`.
-4. Đổi tên theo quy ước, chuyển vào thư mục đích, ghi một dòng vào `manifest.csv`.
+4. Đổi tên theo quy ước, luôn giữ tên gốc ở cuối sau hai dấu gạch dưới. Chuyển vào thư mục đích, ghi một dòng vào `manifest.csv`.
 5. Khi xong, in tóm tắt: bao nhiêu file theo mỗi loại và mỗi tầng, bao nhiêu file nằm trong `review.md`.
 
 ## Cách chạy
