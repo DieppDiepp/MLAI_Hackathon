@@ -1,9 +1,10 @@
-// Lối Khám web server: serves the static client and a small JSON API.
-// Run: npm install && npm start  ->  http://localhost:3000
+// Lối Khám backend: JSON API (floors, routes) and the realtime WebSocket /live. No UI here.
+// Run: npm install && npm start  ->  http://localhost:3000/api/floors
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const { createRouter } = require('./routing');
+const { attachLive } = require('./live');
 
 const PORT = process.env.PORT || 3000;
 
@@ -28,7 +29,8 @@ const FLOORS = [
 const router = createRouter(FLOORS);
 const app = express();
 
-app.use(express.static(path.join(__dirname, 'public')));
+// Clients (web in src/web, Android app) live on other origins. The API is public and read-only.
+app.use((req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next(); });
 
 // All floors with their full map data. The client draws from this.
 app.get('/api/floors', (req, res) => {
@@ -38,14 +40,15 @@ app.get('/api/floors', (req, res) => {
   });
 });
 
-// Parse "tang-2:48" into { floor, id } and check that the room exists.
+// Parse "tang-2:48" (a room) into { floor, id }, or "tang-2@512,300" (a spot on the plan, in plan pixels)
+// into { floor, x, y }. Returns null when the floor, room or spot does not exist.
 function parseTarget(value) {
-  const m = /^([\w-]+):(\d+)$/.exec(value || '');
-  if (!m) return null;
-  const floor = FLOORS.find(f => f.id === m[1]);
-  const id = Number(m[2]);
-  if (!floor || !floor.data || !floor.data.rooms[id]) return null;
-  return { floor: floor.id, id };
+  const room = /^([\w-]+):(\d+)$/.exec(value || ''), spot = /^([\w-]+)@(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(value || '');
+  const floor = FLOORS.find(f => f.id === (room || spot || [])[1]);
+  if (!floor || !floor.data) return null;
+  if (room) return floor.data.rooms[Number(room[2])] ? { floor: floor.id, id: Number(room[2]) } : null;
+  const x = Number(spot[2]), y = Number(spot[3]);
+  return x <= floor.data.width && y <= floor.data.height ? { floor: floor.id, x, y } : null;
 }
 
 // GET /api/route?from=tang-2:48&to=tang-3:4&pref=any|elevator|stair
@@ -53,7 +56,7 @@ app.get('/api/route', (req, res) => {
   const from = parseTarget(req.query.from);
   const to = parseTarget(req.query.to);
   const pref = ['any', 'elevator', 'stair'].includes(req.query.pref) ? req.query.pref : 'any';
-  if (!from || !to) return res.status(400).json({ error: 'bad-request', message: 'from/to must look like tang-2:48' });
+  if (!from || !to) return res.status(400).json({ error: 'bad-request', message: 'from/to must look like tang-2:48 (room) or tang-2@512,300 (spot)' });
 
   const t0 = Date.now();
   const r = router.route(from, to, pref);
@@ -77,4 +80,5 @@ app.get('/api/route', (req, res) => {
   });
 });
 
-app.listen(PORT, () => console.log(`Lối Khám web: http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live`));
+attachLive(server);

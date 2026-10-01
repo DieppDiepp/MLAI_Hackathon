@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lối Khám · CRM</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400..600,0..1,0&display=block">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { background: #f6f8fa; overflow: auto; }
+    .top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+    .top h1 { font-size: 18px; margin: 0; flex: 1; }
+    .conn { font-size: 13px; color: var(--muted); }
+    .conn.on { color: var(--green-ink); }
+    .layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; padding: 16px; height: calc(100vh - 57px); }
+    .side { overflow: auto; min-height: 0; }
+    .mapbox { background: #fff; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; }
+    .tabs { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
+    .tabs button { padding: 6px 14px; border-radius: 16px; background: var(--chip); font-size: 14px; display: flex; gap: 6px; align-items: center; }
+    .tabs button.on { background: var(--blue); color: #fff; }
+    .tabs .badge { background: var(--red); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 700; }
+    .mapbox svg { flex: 1; min-height: 0; width: 100%; }
+    .room { stroke: #fff; stroke-width: 2; }
+    .room-name { font-family: Roboto, sans-serif; font-weight: 500; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+    .room-name.area { fill: var(--muted); font-weight: 700; letter-spacing: .3px; }
+    .pin { cursor: pointer; }
+    .pin .dot { fill: var(--blue); stroke: #fff; stroke-width: 4; }
+    .pin text { font: 700 18px Roboto, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 5px; text-anchor: middle; }
+    .pin.coming .dot { fill: var(--amber); }
+    .pin.offline .dot { fill: var(--subtle); }
+    .pin.open .dot { fill: var(--red); }
+    .pin.open text { fill: var(--red-ink); }
+    .pin .pulse { fill: var(--red); opacity: 0; }
+    .pin.open .pulse { animation: pulse 1.2s ease-out infinite; }
+    .pin.sel .dot { stroke: var(--ink); }
+    @keyframes pulse { from { r: 14px; opacity: .7; } to { r: 60px; opacity: 0; } }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+    .card.open { border-color: var(--red); background: var(--red-soft); }
+    .card.coming { border-color: var(--amber); background: var(--amber-soft); }
+    .card.offline { opacity: .7; }
+    .card.sel { box-shadow: 0 0 0 2px var(--blue); }
+    .who { display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+    .who b { font-size: 15px; }
+    .who span { color: var(--ink-2); }
+    .who small { color: var(--muted); }
+    .card .btn { height: 40px; font-size: 14px; }
+    .empty { color: var(--muted); padding: 32px 0; text-align: center; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      .mapbox { order: -1; height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <span class="ms fill" style="color:var(--blue)">local_hospital</span>
+    <h1>CRM bác sĩ · Bệnh nhân đang dùng bản đồ</h1>
+    <span id="conn" class="conn">Đang kết nối…</span>
+  </div>
+  <div class="layout">
+    <div class="side" id="list"></div>
+    <div class="mapbox">
+      <div class="tabs" id="tabs"></div>
+      <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </div>
+  <script src="config.js"></script>
+  <script src="names.js"></script>
+  <script>
+  'use strict';
+  // Doctor view: every patient using the map as a dot on the floor plan, plus a list.
+  // Lost patients ("I am lost", see live.js) pulse red on the map and sit on top of the list.
+  const patients = new Map();
+  let floors = [], ws = null;
+  let cur = null;       // floor shown on the map
+  let sel = null;       // patient id highlighted on map and list
+
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const floorOf = id => floors.find(f => f.id === id);
+  const roomOf = t => { const f = t && floorOf(t.floor); return f && f.data ? f.data.rooms[t.id] : null; };
+  const place = t => (t ? `${roomTitle(roomOf(t), 'vi') || 'Phòng ' + t.id} · ${(floorOf(t.floor) || {}).name || t.floor}` : '—');
+  const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `${s} giây trước` : `${Math.round(s / 60)} phút trước`; };
+  const tag = id => '#' + id.slice(0, 4);
+  const RANK = { open: 0, coming: 1 };
+  const sorted = () => [...patients.values()].sort((a, b) => (RANK[a.help] ?? 2) - (RANK[b.help] ?? 2) || b.updatedAt - a.updatedAt);
+  const bbox = poly => {
+    const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const center = poly => { const [a, b, c, d] = bbox(poly); return [(a + c) / 2, (b + d) / 2]; };
+  // Room names: roomTitle() and sentence() from names.js, the same code the patient map uses.
+
+  // Text that fits inside a w x h box (plan pixels): largest font from 14 down to 8, words wrapped,
+  // never broken inside a word. Returns '' when it does not fit, so small rooms stay clean.
+  function label(text, cx, cy, w, h, cls, color) {
+    for (let fs = 14; fs >= 8; fs--) {
+      const cw = fs * 0.56, lines = [];
+      let ok = true;
+      for (const word of text.split(' ')) {
+        if (word.length * cw > w - 6) { ok = false; break; }
+        const last = lines[lines.length - 1];
+        if (last && (last.length + 1 + word.length) * cw <= w - 6) lines[lines.length - 1] = last + ' ' + word;
+        else lines.push(word);
+      }
+      if (!ok || lines.length * fs * 1.15 > h - 4 || lines.length > 3) continue;
+      const y0 = cy - (lines.length - 1) * fs * 1.15 / 2;
+      return `<text class="room-name ${cls}" font-size="${fs}" style="fill:${esc(color)}">${lines.map((l, i) =>
+        `<tspan x="${cx}" y="${y0 + i * fs * 1.15}">${esc(l)}</tspan>`).join('')}</text>`;
+    }
+    return '';
+  }
+  function labels(f) {
+    const out = [];
+    for (const r of f.data.rooms) {
+      if (!r.name) continue; // same rule as the patient map: every named room, room numbers too
+      const b = bbox(r.polygon), c = r.label_at || center(r.polygon);
+      // around label_at the free box is symmetric: twice the distance to the nearest bbox edge
+      const w = r.label_at ? 2 * Math.min(c[0] - b[0], b[2] - c[0]) : b[2] - b[0];
+      const h = r.label_at ? 2 * Math.min(c[1] - b[1], b[3] - c[1]) : b[3] - b[1];
+      out.push(label(roomTitle(r, 'vi'), c[0], c[1], w, h, '', r.text_color || '#1f1f1f'));
+    }
+    for (const a of f.data.labels || []) out.push(label(sentence(a.name), a.at[0], a.at[1], a.w, a.h, 'area', ''));
+    return out.join('');
+  }
+
+  // Where to draw a patient: the exact spot they pinned, else the centre of their landmark room.
+  function posOf(p) {
+    const s = p.state || {};
+    if (s.pos) return s.pos;
+    const r = roomOf(s.at);
+    if (!r) return null;
+    const [x, y] = r.label_at || center(r.polygon);
+    return { floor: s.at.floor, x, y };
+  }
+
+  function renderList() {
+    const list = sorted();
+    document.getElementById('list').innerHTML = list.length ? list.map(p => {
+      const s = p.state || {};
+      const status = p.help === 'open' ? '<b style="color:var(--red-ink)">Cần hỗ trợ: bị lạc</b>'
+        : p.help === 'coming' ? '<b style="color:var(--amber)">Đang có người tới hỗ trợ</b>' : '';
+      const doing = s.nav ? `Bước ${s.step + 1}/${s.steps}: ${esc(s.title)}` : 'Đang xem lộ trình';
+      const btn = p.help === 'open' ? `<button class="btn btn-primary" data-act="ack" data-id="${esc(p.id)}">Tôi đang tới</button>`
+        : p.help === 'coming' ? `<button class="btn btn-outline" data-act="done" data-id="${esc(p.id)}">Đã xử lý xong</button>` : '';
+      return `<div class="card ${p.help || ''} ${p.online ? '' : 'offline'} ${p.id === sel ? 'sel' : ''}" data-pid="${esc(p.id)}">
+        <div class="who">
+          <b>Khách ${esc(tag(p.id))}${p.online ? '' : ' (mất kết nối)'}</b>
+          ${status}
+          <span>Gần: ${esc(place(s.at))}</span>
+          <span>Đến: ${esc(place(s.to))}</span>
+          <small>${doing} · cập nhật ${ago(p.updatedAt)}</small>
+        </div>${btn}</div>`;
+    }).join('') : '<div class="empty">Chưa có bệnh nhân nào đang dùng bản đồ.</div>';
+  }
+
+  function renderMap() {
+    const withData = floors.filter(f => f.data);
+    if (!cur) cur = (withData[0] || {}).id;
+    const onFloor = id => sorted().filter(p => { const q = posOf(p); return q && q.floor === id; });
+
+    document.getElementById('tabs').innerHTML = withData.map(f => {
+      const ps = onFloor(f.id), lost = ps.filter(p => p.help === 'open').length;
+      return `<button class="${f.id === cur ? 'on' : ''}" data-floor="${f.id}">${esc(f.name)} · ${ps.length} người${lost ? `<span class="badge">${lost} lạc</span>` : ''}</button>`;
+    }).join('');
+
+    const f = floorOf(cur), svg = document.getElementById('map');
+    if (!f || !f.data) { svg.innerHTML = ''; return; }
+    const fr = f.data.frame, pad = 30;
+    svg.setAttribute('viewBox', `${fr[0] - pad} ${fr[1] - pad} ${fr[2] - fr[0] + 2 * pad} ${fr[3] - fr[1] + 2 * pad}`);
+    const rooms = f.data.rooms.map(r => `<polygon class="room" points="${r.polygon.map(p => p.join(',')).join(' ')}" style="fill:${esc(r.color || '#cfe0e8')}"><title>${esc(r.name)}</title></polygon>`);
+
+    // ponytail: patients at the same landmark are fanned out in a small circle so dots do not hide each other.
+    const seen = {};
+    const pins = onFloor(cur).reverse().map(p => { // reversed: lost patients are drawn last, on top
+      let { x, y } = posOf(p);
+      const key = Math.round(x) + ',' + Math.round(y), k = seen[key] = (seen[key] || 0) + 1;
+      if (k > 1) { x += 48 * Math.cos(k * 2.4); y += 48 * Math.sin(k * 2.4); }
+      const cls = [p.help || '', p.online ? '' : 'offline', p.id === sel ? 'sel' : ''].join(' ');
+      return `<g class="pin ${cls}" data-pid="${esc(p.id)}" transform="translate(${x},${y})">
+        <circle class="pulse" r="14"></circle><circle class="dot" r="14"></circle><text y="-24">${esc(tag(p.id))}</text>
+        <title>Khách ${esc(tag(p.id))} · gần ${esc(place(p.state && p.state.at))}</title></g>`;
+    });
+    svg.innerHTML = rooms.join('') + labels(f) + pins.join('');
+  }
+
+  function render() {
+    const lost = [...patients.values()].filter(p => p.help === 'open').length;
+    document.title = (lost ? `(${lost}) ` : '') + 'Lối Khám · CRM';
+    renderList();
+    renderMap();
+  }
+
+  function select(id) {
+    sel = id;
+    const q = patients.get(id) && posOf(patients.get(id));
+    if (q) cur = q.floor;
+    render();
+  }
+
+  function connect() {
+    ws = new WebSocket(`${WS_BASE}/live?role=doctor`);
+    const conn = document.getElementById('conn');
+    ws.onopen = () => { conn.textContent = 'Đang trực tuyến'; conn.className = 'conn on'; };
+    ws.onclose = () => { conn.textContent = 'Mất kết nối, đang thử lại…'; conn.className = 'conn'; setTimeout(connect, 2000); };
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'snapshot') { patients.clear(); m.patients.forEach(p => patients.set(p.id, p)); }
+      else if (m.type === 'patient') {
+        const before = patients.get(m.patient.id);
+        patients.set(m.patient.id, m.patient);
+        // A new "I am lost": jump the map to that patient.
+        if (m.patient.help === 'open' && (!before || before.help !== 'open')) return select(m.patient.id);
+      } else if (m.type === 'gone') patients.delete(m.id);
+      render();
+    };
+  }
+
+  document.addEventListener('click', e => {
+    const act = e.target.closest('[data-act]');
+    if (act) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: act.dataset.act, id: act.dataset.id })); return; }
+    const tab = e.target.closest('[data-floor]');
+    if (tab) { cur = tab.dataset.floor; return render(); }
+    const pick = e.target.closest('[data-pid]');
+    if (pick) {
+      select(pick.dataset.pid);
+      if (pick.tagName === 'g') { const card = document.querySelector(`.card[data-pid="${CSS.escape(pick.dataset.pid)}"]`); if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+  });
+  setInterval(render, 15000); // keep "x minutes ago" fresh
+
+  // Floor plans come from the same backend data as the patient map.
+  fetch(API_BASE + '/api/floors').then(r => r.json()).then(res => { floors = res.floors.sort((a, b) => a.level - b.level); })
+    .catch(() => {}).finally(() => { render(); connect(); });
+  </script>
+</body>
+</html>

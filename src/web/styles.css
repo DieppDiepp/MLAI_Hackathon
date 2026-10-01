@@ -70,6 +70,8 @@ input { font: inherit; }
 .summary span { font-size: 14px; color: var(--muted); }
 .error-row { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .error-row .ms { color: var(--red); }
+.help-row { display: flex; gap: 12px; align-items: center; font-size: 14px; line-height: 1.45; color: var(--ink-2); background: var(--blue-soft); border-radius: 12px; padding: 10px 12px; }
+.help-row .ms { color: var(--blue); }
 .loading-row { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--blue-soft); border-top-color: var(--blue); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

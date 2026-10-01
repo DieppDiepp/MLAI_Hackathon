@@ -1,0 +1,63 @@
+name: CI/CD
+
+# CI (npm test of src/backend) runs on push to main and on pull requests to main.
+# CD (deploy to the VPS) runs only after CI is green, and only when code really lands on main
+# (merging a PR is a push to main) or when run by hand from the Actions tab.
+#
+# Deploy secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST, VPS_USER, VPS_SSH_KEY (private key content), VPS_APP_DIR (repo folder on the VPS), VPS_PORT (optional)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # never cancel a main run mid-deploy
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test backend
+        working-directory: src/backend
+        run: npm ci && npm test
+
+  deploy:
+    needs: ci
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: SSH deploy
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            source ~/.nvm/nvm.sh 2>/dev/null || true   # node installed with nvm is not on PATH over plain ssh
+            cd "${{ secrets.VPS_APP_DIR }}"
+            git fetch origin main
+            git reset --hard origin/main               # drop any edits made on the server
+            cd src/backend
+            npm ci --omit=dev
+            pkill -f "^node server.js" || true         # ^ = only the server itself, not this shell
+            PORT=3000 nohup node server.js < /dev/null > "$HOME/loikham-backend.log" 2>&1 &
+            sleep 3
+            curl -fsS http://localhost:3000/api/floors > /dev/null && echo "deploy ok"

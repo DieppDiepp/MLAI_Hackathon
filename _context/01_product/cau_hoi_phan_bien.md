@@ -25,3 +25,12 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | La bàn điện thoại bị nhiễu trong nhà? | Hành lang bệnh viện phần lớn vuông góc. Hướng đi được làm tròn về 4 trục của hành lang. Thử thực tế: sai số khép vòng giảm từ 10,8 m còn 4,1 m |
 | Cầm điện thoại khác nhau (trong túi, cầm tay)? | Bản demo giả định cầm tay nhìn màn hình, vì người dùng đang xem chỉ đường. Ghi rõ là giới hạn |
 | Sao không dùng GPS? | GPS trong nhà sai từ 13 đến 262 m trong lần thử, và không biết tầng |
+
+## Nút "Tôi bị lạc" và CRM bác sĩ
+
+| Câu hỏi | Trả lời |
+|---|---|
+| Bác sĩ thấy bệnh nhân ở đâu khi chưa có định vị? | Bản demo báo vị trí theo mốc: phòng xuất phát, rồi thang máy hoặc thang bộ khi người dùng bấm sang bước tiếp. Ghi rõ là ước lượng. Khi có định vị bằng bước chân thì gửi tọa độ thật qua cùng kênh |
+| Theo dõi vị trí có xâm phạm riêng tư không? | Không thu tên, số điện thoại. Mỗi phiên là một mã ngẫu nhiên, mất khi đóng tab. Server không lưu xuống đĩa. Bản thật cần hỏi đồng ý trước khi gửi vị trí và cần đăng nhập cho trang CRM |
+| Mất mạng đúng lúc bấm "Tôi bị lạc"? | App tự kết nối lại sau 2 giây và gửi lại yêu cầu. Yêu cầu đang mở được server giữ lại kể cả khi bệnh nhân mất kết nối |
+| Nhiều bác sĩ cùng nhận một yêu cầu? | Người bấm "Tôi đang tới" đầu tiên chuyển yêu cầu sang trạng thái đang xử lý. Mọi bác sĩ thấy ngay trạng thái mới |
