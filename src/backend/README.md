@@ -75,7 +75,7 @@ Secrets (repo > Settings > Secrets and variables > Actions). Không commit các 
 
 Trên VPS, backend chạy ở cổng **3100** (cổng 3000 của VPS đã có dịch vụ khác). Đổi cổng: sửa 2 chỗ `3100` trong `.github/workflows/ci-cd.yml` và cổng trong Caddyfile.
 
-HTTPS không cần domain: cài Caddy trên VPS, dùng tên `45-128-222-24.sslip.io` (dịch vụ DNS miễn phí, tự trỏ về IP `45.128.222.24`). VPS đã có nginx giữ cổng 80, nên Caddy chỉ dùng cổng 443 và lấy chứng chỉ qua cổng 443 (không đụng tới nginx). Mở cổng 443, rồi ghi `/etc/caddy/Caddyfile`:
+HTTPS không cần domain: Caddy trên VPS, tên `45-128-222-24.sslip.io` (dịch vụ DNS miễn phí, tự trỏ về IP `45.128.222.24`). Caddy phục vụ cả web (`src/web`, file tĩnh đọc thẳng từ thư mục repo) lẫn backend (`/api/*`, `/live`), cùng một địa chỉ. CD kéo code mới là web cũng mới, không cần bước riêng. VPS đã có nginx giữ cổng 80, nên Caddy chỉ dùng cổng 443 và lấy chứng chỉ qua cổng 443. `/etc/caddy/Caddyfile`:
 
 ```
 {
@@ -88,8 +88,13 @@ https://45-128-222-24.sslip.io {
 			disable_http_challenge
 		}
 	}
-	reverse_proxy localhost:3100
+	@backend path /api/* /live
+	reverse_proxy @backend localhost:3100
+	root * /home/trieu/MLAI_Hackathon/src/web
+	file_server
 }
 ```
 
-Rồi `sudo systemctl restart caddy`. Web đặt `API_BASE = 'https://45-128-222-24.sslip.io'` trong `src/web/config.js`.
+Caddy chạy bằng user `caddy`, cần quyền đi qua thư mục nhà: `chmod o+x /home/trieu /home/trieu/MLAI_Hackathon /home/trieu/MLAI_Hackathon/src`. Sau đó `sudo systemctl restart caddy`.
+
+Địa chỉ: bệnh nhân https://45-128-222-24.sslip.io, bác sĩ https://45-128-222-24.sslip.io/crm.html.
