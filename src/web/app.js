@@ -22,6 +22,8 @@ const S = {
   search: null,             // { field: 'from' | 'to', q }
   nav: false, step: 0,
   lang: 'vi',
+  live: false,              // true once the user picked a place: from then on the doctor CRM sees them
+  help: null,               // "I am lost" request: null | 'sending' | 'open' | 'coming' | 'done'
   cam: null, fit: 1, anim: false, userMoved: false,
   iso: { ...ISO }
 };
@@ -38,32 +40,40 @@ const el = {
 // ---------------------------------------------------------------- text helpers
 const T = (vi, en) => (S.lang === 'vi' ? vi : en);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const VOWELS = /[AEIOUYĂÂÊÔƠƯÁÀẢÃẠÉÈẺẼẸÍÌỈĨỊÓÒỎÕỌÚÙỦŨỤÝỲỶỸỴẮẰẲẴẶẤẦẨẪẬẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰ]/i;
-// "PHÒNG KHÁM NỘI" -> "Phòng khám nội". Short codes without vowels (e.g. "CT") keep their case.
-const sentence = s => (s || '').trim().split(/\s+/).map((w, i) => {
-  if (w.length <= 3 && !VOWELS.test(w)) return w;
-  const l = w.toLocaleLowerCase('vi');
-  return i === 0 ? l.charAt(0).toLocaleUpperCase('vi') + l.slice(1) : l;
-}).join(' ');
+// sentence(), isShaft() and roomTitle() come from names.js, shared with crm.html.
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 const floorOf = id => S.floors.find(f => f.id === id);
 const floorName = id => { const f = floorOf(id); return f ? T(f.name, f.name_en) : ''; };
 const roomOf = t => { const f = t && floorOf(t.floor); return f && f.data ? f.data.rooms[t.id] : null; };
-const isShaft = r => r && (r.kind === 'elevator' || r.kind === 'stair');
-function roomName(r) {
-  if (!r) return '';
-  if (isShaft(r)) {
-    const base = S.lang === 'en' && r.name_en ? sentence(r.name_en) : sentence(r.name);
-    const suf = r.kind === 'elevator' && r.link ? r.link.replace(/^elevator-/, '') : '';
-    return base + (suf && suf.length <= 3 ? ' ' + suf : '');
-  }
-  const raw = S.lang === 'en' && r.name_en ? r.name_en : r.name;
-  return sentence(raw) || T('Không tên', 'Unnamed');
-}
+const roomName = r => (r ? roomTitle(r, S.lang) || T('Không tên', 'Unnamed') : '');
 const roomAlt = r => (r && !isShaft(r) ? sentence(S.lang === 'en' ? r.name : r.name_en) : '');
 const roomIcon = r => (r && r.kind === 'elevator' ? 'elevator' : r && r.kind === 'stair' ? 'stairs' : 'meeting_room');
-const sameTarget = (a, b) => a && b && a.floor === b.floor && a.id === b.id;
+// A target is a room { floor, id } or a spot the user tapped in a corridor { floor, x, y } (plan pixels).
+const isPoint = t => !!t && t.x != null;
+const sameTarget = (a, b) => a && b && a.floor === b.floor && a.id === b.id && a.x === b.x && a.y === b.y;
+const targetArg = t => (isPoint(t) ? `${t.floor}@${t.x},${t.y}` : `${t.floor}:${t.id}`);
+function edgeDist(poly, x, y) {
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[j], [bx, by] = poly[i], dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+  }
+  return best;
+}
+// Closest named room to a spot, so a spot can be described as "near X". Returns a room target.
+function nearestRoom(t) {
+  const f = floorOf(t.floor);
+  let best = null, bd = Infinity;
+  if (f && f.data) f.data.rooms.forEach((r, i) => {
+    if (!r.name || /^\d+$/.test(r.name)) return;
+    const d = edgeDist(r.polygon, t.x, t.y);
+    if (d < bd) { bd = d; best = { floor: t.floor, id: i }; }
+  });
+  return best;
+}
+const placeName = t => (isPoint(t) ? T('Gần ', 'Near ') + roomName(roomOf(nearestRoom(t))) : roomName(roomOf(t)));
 const onRoute = id => !!(S.plan && !S.plan.error && S.plan.segments.some(s => s.floor === id));
 const bbox = poly => {
   const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
@@ -81,7 +91,7 @@ async function api(url) {
 
 async function loadFloors() {
   try {
-    const res = await api('/api/floors');
+    const res = await api(API_BASE + '/api/floors');
     S.hospital = res.hospital;
     S.floors = res.floors.sort((a, b) => a.level - b.level);
     const first = S.floors.find(f => f.data);
@@ -103,8 +113,8 @@ async function updateRoute(focus = true) {
   S.loading = true;
   renderAll();
   try {
-    const q = new URLSearchParams({ from: `${S.from.floor}:${S.from.id}`, to: `${S.to.floor}:${S.to.id}`, pref: S.pref });
-    const plan = await api('/api/route?' + q);
+    const q = new URLSearchParams({ from: targetArg(S.from), to: targetArg(S.to), pref: S.pref });
+    const plan = await api(API_BASE + '/api/route?' + q);
     if (seq !== routeSeq) return; // a newer request replaced this one
     S.plan = plan;
   } catch (e) {
@@ -122,7 +132,7 @@ function buildSteps() {
   const p = S.plan;
   if (!p || p.error) return [];
   const m = v => Math.max(1, Math.round(v)) + ' m';
-  const dest = roomName(roomOf(S.to));
+  const dest = placeName(S.to);
   const walk = T('Đi tới ', 'Walk to ');
   if (!p.transfer) {
     const s = p.segments[0];
@@ -344,6 +354,11 @@ function renderOverlay() {
     }
     if (visible(s0.floor)) { const q = P(s0.pts[0], zf(s0.floor)); items.push(`<div class="pin-start" style="left:${q[0]}px;top:${q[1]}px"></div>`); }
     if (visible(sl.floor)) { const q = P(sl.pts[sl.pts.length - 1], zf(sl.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px">location_on</span>`); }
+  } else if (isPoint(S.from) && visible(S.from.floor)) { // no route yet: still show where the user stands
+    const q = P([S.from.x, S.from.y], zf(S.from.floor)); items.push(`<div class="pin-start" style="left:${q[0]}px;top:${q[1]}px"></div>`);
+  }
+  if (isPoint(S.sel) && visible(S.sel.floor)) {
+    const q = P([S.sel.x, S.sel.y], zf(S.sel.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px;color:var(--blue)">location_on</span>`);
   }
 
   if (!is3d) {
@@ -426,28 +441,40 @@ function renderPanel() {
   if (S.search) return renderSearch();
 
   const html = [];
+  if (S.sel) html.push(roomCardHtml());
   if (S.nav) html.push(navHtml());
   else {
-    if (S.sel) html.push(roomCardHtml());
     if (S.to) html.push(routeHtml());
     else html.push(idleHtml());
   }
+  if (S.from) html.push(helpHtml());
   el.body.innerHTML = html.join('');
+  liveSync();
+}
+
+function helpHtml() {
+  const msg = {
+    sending: T('Đang gửi yêu cầu hỗ trợ…', 'Sending your request…'),
+    open: T('Đã gửi yêu cầu. Nhân viên sẽ tới chỗ bạn.', 'Request sent. Staff will come to you.'),
+    coming: T('Nhân viên đang tới hỗ trợ bạn.', 'A staff member is on the way.'),
+    done: T('Yêu cầu hỗ trợ đã xong.', 'Your help request is closed.')
+  }[S.help];
+  const row = msg ? `<div class="help-row"><span class="ms">support_agent</span><div>${esc(msg)}</div></div>` : '';
+  if (S.help && S.help !== 'done') return row;
+  return row + `<button class="btn btn-danger" data-action="help"><span class="ms md">sos</span>${esc(T('Tôi bị lạc', 'I am lost'))}</button>`;
 }
 
 function idleHtml() {
-  const from = roomOf(S.from);
   return `<button class="search-pill" data-action="search" data-arg="to"><span class="ms">search</span>${esc(T('Bạn muốn đến đâu?', 'Where do you want to go?'))}</button>
-    ${from ? `<div class="hint">${esc(T('Điểm xuất phát', 'Starting point'))}: <b>${esc(roomName(from))}</b> · ${esc(floorName(S.from.floor))}.
+    ${S.from ? `<div class="hint">${esc(T('Điểm xuất phát', 'Starting point'))}: <b>${esc(placeName(S.from))}</b> · ${esc(floorName(S.from.floor))}.
       <a href="#" data-action="search" data-arg="from">${esc(T('Đổi', 'Change'))}</a></div>` : ''}
-    <div class="hint">${esc(T('Hoặc mở một tầng và chạm vào phòng bất kỳ trên bản đồ.', 'Or open a floor and tap any room on the map.'))}</div>`;
+    <div class="hint">${esc(T('Hoặc mở một tầng, chạm vào phòng hoặc chỗ bạn đang đứng trên bản đồ.', 'Or open a floor and tap a room or the spot where you stand.'))}</div>`;
 }
 
 function routeHtml() {
-  const from = roomOf(S.from), to = roomOf(S.to);
-  const field = (key, label, r, t) => `<button class="route-field" data-action="search" data-arg="${key}">
+  const field = (key, label, t) => `<button class="route-field" data-action="search" data-arg="${key}">
       <small>${esc(label)}${t ? ' · ' + esc(floorName(t.floor)) : ''}</small>
-      <span class="${r ? '' : 'placeholder'}">${esc(r ? roomName(r) : T('Chọn điểm', 'Choose a place'))}</span></button>`;
+      <span class="${t ? '' : 'placeholder'}">${esc(t ? placeName(t) : T('Chọn điểm', 'Choose a place'))}</span></button>`;
   const prefs = [['any', T('Nhanh nhất', 'Fastest'), 'bolt'], ['elevator', T('Chỉ thang máy', 'Elevator only'), 'accessible'], ['stair', T('Chỉ thang bộ', 'Stairs only'), 'stairs']];
   let result = '';
   const p = S.plan;
@@ -468,7 +495,7 @@ function routeHtml() {
   }
   return `<div class="route-card">
       <div class="route-rail"><div class="dot-start"></div><div class="dash"></div><span class="ms fill sm">location_on</span></div>
-      <div class="route-fields">${field('from', T('Từ', 'From'), from, S.from)}${field('to', T('Đến', 'To'), to, S.to)}</div>
+      <div class="route-fields">${field('from', T('Từ', 'From'), S.from)}${field('to', T('Đến', 'To'), S.to)}</div>
       <div class="route-actions">
         <button class="icon-btn" data-action="clear-route" aria-label="${esc(T('Đóng lộ trình', 'Close route'))}"><span class="ms">close</span></button>
         <button class="icon-btn" data-action="swap" aria-label="${esc(T('Đổi chiều', 'Swap'))}"><span class="ms" style="color:var(--ink)">swap_vert</span></button>
@@ -486,20 +513,23 @@ function stepsHtml(current) {
 }
 
 function roomCardHtml() {
-  const r = roomOf(S.sel);
-  if (!r) return '';
-  const alt = roomAlt(r);
+  const spot = isPoint(S.sel), r = spot ? null : roomOf(S.sel);
+  if (!spot && !r) return '';
+  const title = spot ? T('Vị trí đã chọn', 'Selected spot') : roomName(r);
+  const alt = spot ? placeName(S.sel) : roomAlt(r);
   return `<div class="room-card">
       <div class="room-head">
-        <div class="swatch" style="background:${esc(r.color || '#90a4ae')}"></div>
-        <div class="room-title"><b>${esc(roomName(r))}</b>${alt ? `<span>${esc(alt)}</span>` : ''}
+        <div class="swatch" style="background:${spot ? 'var(--blue)' : esc(r.color || '#90a4ae')}"></div>
+        <div class="room-title"><b>${esc(title)}</b>${alt ? `<span>${esc(alt)}</span>` : ''}
           <div class="tags"><span class="tag">${esc(floorName(S.sel.floor))}</span>${isShaft(r) ? `<span class="tag green">${esc(T('Nối các tầng', 'Connects floors'))}</span>` : ''}</div>
         </div>
         <button class="icon-btn" data-action="close-room" aria-label="${esc(T('Đóng', 'Close'))}"><span class="ms md">close</span></button>
       </div>
-      <div class="btn-row">
-        <button class="btn btn-primary" data-action="route-to-room"><span class="ms md">directions</span>${esc(T('Đến đây', 'Go here'))}</button>
-        <button class="btn btn-outline" data-action="route-from-room"><span class="ms md">trip_origin</span>${esc(T('Đi từ đây', 'Start here'))}</button>
+      <div class="btn-row">${spot
+        ? `<button class="btn btn-primary" data-action="route-from-room"><span class="ms md">my_location</span>${esc(T('Tôi đang ở đây', 'I am here'))}</button>
+           <button class="btn btn-outline" data-action="route-to-room"><span class="ms md">directions</span>${esc(T('Đến đây', 'Go here'))}</button>`
+        : `<button class="btn btn-primary" data-action="route-to-room"><span class="ms md">directions</span>${esc(T('Đến đây', 'Go here'))}</button>
+           <button class="btn btn-outline" data-action="route-from-room"><span class="ms md">trip_origin</span>${esc(T('Đi từ đây', 'Start here'))}</button>`}
       </div>
     </div>`;
 }
@@ -514,6 +544,8 @@ function navHtml() {
       <button class="btn btn-danger" data-action="exit-nav">${esc(T('Thoát', 'Exit'))}</button>
     </div>
     <div class="progress">${S.steps.map((_, i) => `<i class="${i <= S.step ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="hint">${esc(T('Từ', 'From'))} <b>${esc(placeName(S.from))}</b> <a href="#" data-action="search" data-arg="from">${esc(T('Đổi', 'Change'))}</a>
+      · ${esc(T('Đến', 'To'))} <b>${esc(placeName(S.to))}</b> <a href="#" data-action="search" data-arg="to">${esc(T('Đổi', 'Change'))}</a></div>
     <div class="btn-row">
       <button class="btn btn-outline" data-action="prev-step" ${S.step > 0 ? '' : 'disabled'} style="flex:0 0 48px;padding:0"><span class="ms">arrow_back</span></button>
       <button class="btn btn-primary" data-action="next-step">${esc(last ? T('Đã đến nơi', 'Arrived') : T('Bước tiếp theo', 'Next step'))}<span class="ms md">${last ? 'check' : 'arrow_forward'}</span></button>
@@ -559,6 +591,53 @@ function searchRooms(q) {
     .slice(0, 60);
 }
 
+// ---------------------------------------------------------------- live (realtime to the doctor CRM, see live.js)
+// Opens a WebSocket on the first place the user picks, then sends the state again after every change.
+const newId = () => Math.random().toString(36).slice(2, 10);
+const LIVE_ID = (() => { try { return sessionStorage.liveId || (sessionStorage.liveId = newId()); } catch { return newId(); } })();
+let liveWs = null, liveLast = '';
+
+function liveState() {
+  // ponytail: no indoor positioning yet; "at" is the last landmark passed (start room, then the shaft).
+  // A tapped spot is sent as its nearest room, so the CRM can name it.
+  const room = t => (isPoint(t) ? nearestRoom(t) : t);
+  let at = S.from;
+  if (S.nav && S.plan && S.plan.transfer && S.step > 0) at = S.step === 1 ? S.plan.transfer.a : S.plan.transfer.b;
+  const s = S.nav ? S.steps[S.step] : null;
+  // pos = the exact point this map draws for the user, so the CRM dot lands on the same spot:
+  // the start of the route (green dot) while at the start, else the shaft pin (room centre).
+  const p = S.plan && !S.plan.error ? S.plan.segments[0] : null;
+  const r = roomOf(at);
+  let pos = isPoint(at) ? at : r ? { floor: at.floor, x: center(r.polygon)[0], y: center(r.polygon)[1] } : null;
+  if (at === S.from && p) pos = { floor: p.floor, x: p.pts[0][0], y: p.pts[0][1] };
+  return {
+    type: 'state', from: room(S.from), to: room(S.to), at: room(at),
+    pos,
+    nav: S.nav, step: S.step, steps: S.steps.length, title: s ? s.title : ''
+  };
+}
+
+function liveSync() {
+  if (!S.live) return;
+  if (!liveWs) return liveConnect();
+  const msg = JSON.stringify(liveState());
+  if (liveWs.readyState !== WebSocket.OPEN || msg === liveLast) return;
+  liveLast = msg;
+  liveWs.send(msg);
+}
+
+function liveConnect() {
+  const ws = liveWs = new WebSocket(`${WS_BASE}/live?role=patient&id=${LIVE_ID}`);
+  ws.onopen = () => { liveLast = ''; liveSync(); if (S.help === 'sending') ws.send('{"type":"help"}'); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type !== 'help' || (m.status === null && S.help === 'sending')) return;
+    S.help = m.status;
+    renderPanel();
+  };
+  ws.onclose = () => { liveWs = null; setTimeout(liveSync, 2000); }; // reconnect; the server keeps open requests
+}
+
 function renderAll() {
   if (!S.floors.length) return;
   drawFloors();
@@ -568,6 +647,12 @@ function renderAll() {
 }
 
 // ---------------------------------------------------------------- actions
+// A place changed. Mid-directions: restart directions on the new route instead of dropping out.
+function reroute() {
+  const resume = S.nav;
+  updateRoute(true).then(() => { if (resume) actions['start-nav'](); });
+}
+
 const actions = {
   view: v => { if (S.view !== v) go(v); },
   recenter: () => go(S.view),
@@ -577,20 +662,26 @@ const actions = {
   'close-search': () => { S.search = null; el.body.innerHTML = ''; renderPanel(); refitSoon(); },
   'clear-query': () => { S.search.q = ''; const i = $('search-input'); i.value = ''; i.focus(); renderSearch(); },
   quick: term => { S.search.q = term; $('search-input').value = term; renderSearch(); },
+  help: () => {
+    S.live = true; S.help = 'sending';
+    if (liveWs && liveWs.readyState === WebSocket.OPEN) liveWs.send('{"type":"help"}');
+    renderPanel(); // connects first if needed; onopen then sends the request
+  },
   pick: arg => {
     const [floor, id] = arg.split(':');
     const t = { floor, id: Number(id) };
     if (S.search.field === 'from') S.from = t; else S.to = t;
+    S.live = true;
     if (!S.from) S.from = DEFAULT_FROM;
     S.search = null; S.sel = null;
     el.body.innerHTML = '';
-    updateRoute(true);
+    reroute();
   },
   swap: () => { if (S.from && S.to) { [S.from, S.to] = [S.to, S.from]; updateRoute(true); } },
   'clear-route': () => { S.to = null; routeSeq++; updateRoute(false); },
   pref: k => { if (S.pref !== k) { S.pref = k; updateRoute(true); } },
   'focus-step': i => { const s = S.steps[Number(i)]; if (s) { if (S.nav) { S.step = Number(i); renderPanel(); } go(s.view); } },
-  'start-nav': () => { if (!S.steps.length) return; S.nav = true; S.step = 0; S.sel = null; renderAll(); go(S.steps[0].view); },
+  'start-nav': () => { if (!S.steps.length) return; S.live = true; S.nav = true; S.step = 0; S.sel = null; renderAll(); go(S.steps[0].view); },
   'next-step': () => {
     if (S.step >= S.steps.length - 1) return actions['exit-nav']();
     S.step++; renderPanel(); renderChrome(); go(S.steps[S.step].view);
@@ -600,16 +691,18 @@ const actions = {
   'close-room': () => { S.sel = null; renderAll(); },
   'route-to-room': () => {
     const t = S.sel;
+    S.live = true;
     S.sel = null; S.to = t;
     if (!S.from || sameTarget(S.from, t)) { S.from = sameTarget(DEFAULT_FROM, t) ? null : DEFAULT_FROM; }
     if (!S.from) return actions.search('from');
-    updateRoute(true);
+    reroute();
   },
   'route-from-room': () => {
     const t = S.sel;
+    S.live = true;
     S.sel = null; S.from = t;
     if (!S.to || sameTarget(S.to, t)) { S.to = null; renderAll(); return actions.search('to'); }
-    updateRoute(true);
+    reroute();
   }
 };
 
@@ -679,7 +772,7 @@ const endPointer = e => {
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) pinch = null;
   if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x0: p[0], y0: p[1], moved: 99, cam: { ...S.cam } }; }
-  else if (ptrs.size === 0) { const d = drag; drag = null; if (d && d.moved < 6) tap(d.target); }
+  else if (ptrs.size === 0) { const d = drag; drag = null; if (d && d.moved < 6) tap(d.target, [d.x0, d.y0]); }
 };
 window.addEventListener('pointerup', endPointer);
 window.addEventListener('pointercancel', endPointer);
@@ -689,13 +782,18 @@ el.map.addEventListener('wheel', e => {
   setCam(zoomAbout(S.cam, Math.exp(-e.deltaY * 0.0022), local(e)));
 }, { passive: false });
 
-function tap(target) {
+function tap(target, at) {
   if (!target || !target.closest) return;
   const fe = target.closest('[data-floor]'), re = target.closest('[data-room]');
   if (S.view === 'all') { if (fe) go(fe.dataset.floor); return; }
-  if (S.nav) return;
   if (re) {
     S.sel = { floor: S.view, id: Number(re.dataset.room) };
+    S.search = null;
+    el.panel.classList.remove('collapsed');
+    renderAll();
+  } else if (insideFrame(S.view, at = unproject(at))) {
+    // A corridor spot: the user may stand anywhere, not only in a room.
+    S.sel = { floor: S.view, x: Math.round(at[0]), y: Math.round(at[1]) };
     S.search = null;
     el.panel.classList.remove('collapsed');
     renderAll();
@@ -704,6 +802,14 @@ function tap(target) {
     renderAll();
   }
 }
+
+// Screen point (map-local px) -> plan pixels. Only for the 2D view, where tilt = 0 and the floor sits at z = 0.
+function unproject([sx, sy]) {
+  const { w, h } = mapSize(), cam = S.cam, a = cam.spin * Math.PI / 180;
+  const vx = (sx - w / 2 - cam.tx) / cam.s, vy = (sy - h / 2 - cam.ty) / cam.s;
+  return [vx * Math.cos(a) + vy * Math.sin(a) + PW / 2, -vx * Math.sin(a) + vy * Math.cos(a) + PH / 2];
+}
+const insideFrame = (id, [x, y]) => { const f = floorOf(id), fr = frameOf(f); return !!(f && f.data) && x >= fr[0] && x <= fr[2] && y >= fr[1] && y <= fr[3]; };
 
 // ---------------------------------------------------------------- layout changes
 let refitTimer = 0;

@@ -8,7 +8,8 @@ Dự thi hackathon Tasco "Xây dựng lớp ứng dụng cho bản đồ của n
 - `_context/`: bối cảnh dự án, quyết định, spec. Bắt đầu đọc từ `_context/README.md`.
 - `generate_map_pipeline/`: pipeline sinh JSON bản đồ từ ảnh sơ đồ tầng và dữ liệu đi bộ.
 - `data/`: dữ liệu thô, không commit. Cách tổ chức xem `data/README.md`.
-- `src/`: web app bản đồ và dẫn đường (HTML, CSS, JS thuần, server Node.js Express).
+- `src/backend/`: server Node.js Express dùng chung cho web và app Android: API tìm đường, WebSocket realtime.
+- `src/web/`: web app bản đồ và trang CRM bác sĩ (HTML, CSS, JS thuần).
 
 App Android nằm ở repo khác do SWE quản lý.
 
@@ -30,26 +31,31 @@ uv run pytest
 
 ## Chạy thử web
 
-Web app nằm trong `src/`. Cần Node.js 18 trở lên.
+Tách 2 phần, chạy ở 2 cửa sổ. Cần Node.js 18 trở lên.
+
+Backend (`src/backend/`): API tìm đường và kênh realtime, dùng chung cho web và app Android. Chi tiết API và giao thức WebSocket xem `src/backend/README.md`.
 
 ```bash
-cd src
+cd src/backend
 npm install
 npm start
 ```
 
-Mở http://localhost:3000. Đổi cổng bằng biến môi trường `PORT`. Khi sửa code server, chạy `npm run dev` để server tự khởi động lại.
+Web (`src/web/`): file tĩnh, không cần build. Phục vụ bằng server tĩnh bất kỳ, ví dụ:
 
-Cấu trúc:
+```bash
+uv run python -m http.server 5173 -d src/web
+```
 
-- `src/server.js`: server Express. Phục vụ giao diện trong `public/` và 2 API:
-  - `GET /api/floors`: danh sách tầng kèm toàn bộ dữ liệu bản đồ.
-  - `GET /api/route?from=tang-2:48&to=tang-3:4&pref=any`: tìm đường. `from`, `to` có dạng `<mã tầng>:<số thứ tự phòng>`. `pref` là `any` (nhanh nhất), `elevator` (chỉ thang máy) hoặc `stair` (chỉ thang bộ).
-- `src/routing.js`: thuật toán tìm đường, chép từ bản HTML mẫu. Vẽ phòng lên lưới ô 4 px, bỏ các khe hẹp hơn 20 px, chạy A* giữa mép hai phòng. Đi khác tầng thì thử mọi thang nối hai tầng, giữ đường ngắn nhất.
-- `src/data/`: JSON bản đồ tầng 2, tầng 3, chép từ `floorplan-to-json/examples/building/`. Tầng 1 chưa có dữ liệu.
-- `src/public/`: giao diện. Màn hình rộng: panel bên trái, bản đồ bên phải. Màn hình hẹp (từ 760 px trở xuống): bản đồ toàn màn hình, panel thành bảng kéo ở đáy.
+Bệnh nhân mở http://localhost:5173, bác sĩ mở http://localhost:5173/crm.html. Địa chỉ backend khai báo trong `src/web/config.js` (mặc định http://localhost:3000).
+
+Cấu trúc `src/web/`:
+
+- `index.html`, `app.js`, `styles.css`: app bản đồ cho bệnh nhân. Màn hình rộng: panel bên trái, bản đồ bên phải. Màn hình hẹp (từ 760 px trở xuống): bản đồ toàn màn hình, panel thành bảng kéo ở đáy. Điểm đi không cần là một phòng: chạm vào hành lang trên mặt bằng 2D để ghim chỗ đang đứng, rồi bấm "Tôi đang ở đây" (hoặc "Đến đây"). App gọi điểm đó là "Gần <phòng gần nhất>". Đang dẫn đường vẫn đổi được điểm đi và điểm đến, bằng nút "Đổi" hoặc chạm bản đồ, đổi xong app chỉ đường lại từ bước 1. Có nút "Tôi bị lạc". App nối WebSocket khi người dùng chọn điểm đầu tiên, rồi gửi trạng thái mỗi khi đổi điểm hay đổi bước. Vị trí là mốc gần nhất (phòng xuất phát, rồi thang), chưa có định vị thật.
+- `crm.html`: trang CRM cho bác sĩ. Bên phải là bản đồ từng tầng có tên phòng (tên dài hơn ô phòng thì ẩn), mỗi bệnh nhân là một chấm (giống app gọi xe). Chấm xanh: đang dùng bình thường. Chấm đỏ nháy: đang bị lạc. Chấm cam: đã có người tới. Chấm xám: mất kết nối. Tab tầng ghi số người và số người lạc. Có người mới bấm "Tôi bị lạc" thì bản đồ tự nhảy sang tầng của người đó. Bên trái là danh sách, ai bị lạc nằm trên cùng. Chạm chấm hoặc thẻ để làm nổi người đó ở cả hai bên. Bác sĩ bấm "Tôi đang tới" rồi "Đã xử lý xong", bệnh nhân thấy trạng thái ngay trên app.
+- `config.js`: địa chỉ backend.
+- `names.js`: cách đặt tên phòng (viết hoa chữ đầu, thêm mã thang máy như "Thang máy EF"), dùng chung cho `app.js` và `crm.html` để hai bản đồ hiện cùng một tên.
 
 Giao diện có 2 chế độ xem. "Tất cả" là các tầng xếp chồng nhìn nghiêng (3D). Chạm một tầng thì camera hạ xuống thành mặt bằng 2D của tầng đó trong 0,9 giây. Màn hình đứng thì mặt bằng xoay 90 độ cho vừa.
 
-Giả định tạm, nằm ở đầu `src/server.js`: 1 px trên sơ đồ bằng 0,08 m, đi bộ 1,1 m/s, mỗi lần đổi tầng mất 40 giây. Thay bằng `px_per_m` thật khi pipeline có dữ liệu đi bộ (xem `_context/04_pipeline/io_spec.md`).
-
+Giả định tạm, nằm ở đầu `src/backend/server.js`: 1 px trên sơ đồ bằng 0,08 m, đi bộ 1,1 m/s, mỗi lần đổi tầng mất 40 giây. Thay bằng `px_per_m` thật khi pipeline có dữ liệu đi bộ (xem `_context/04_pipeline/io_spec.md`).

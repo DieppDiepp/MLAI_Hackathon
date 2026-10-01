@@ -1,0 +1,19 @@
+{
+  "name": "loi-kham-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lối Khám backend: floor data, multi-floor routing API and realtime help channel (WebSocket /live).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.22.0"
+  }
+}

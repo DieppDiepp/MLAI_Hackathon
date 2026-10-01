@@ -165,7 +165,7 @@ const polyLength = p => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i
 
 /**
  * floors: [{ id, data }] sorted bottom to top. `data` is the floor JSON, or null for floors without a map.
- * Returns { route(from, to, pref) }, where from/to are { floor, id } (room index) and
+ * Returns { route(from, to, pref) }, where from/to are { floor, id } (room index) or { floor, x, y } (a spot), and
  * pref is "any" | "elevator" | "stair".
  * Result: { segments: [{ floor, pts, length }], transfer: { link, kind, a, b } | null, length } or { error }.
  */
@@ -185,11 +185,30 @@ function createRouter(floors) {
     return G.ring[key];
   }
 
-  function routeOnFloor(f, aId, bId) {
+  function pointCells(f, x, y, reach) { // free cells within `reach` of a spot the user tapped
+    const G = gridOf(f), r = reach + CELL, cells = [];
+    const gx0 = Math.max(0, Math.floor((x - r) / CELL)), gx1 = Math.min(G.GW - 1, Math.floor((x + r) / CELL));
+    const gy0 = Math.max(0, Math.floor((y - r) / CELL)), gy1 = Math.min(G.GH - 1, Math.floor((y + r) / CELL));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * G.GW + gx;
+      if (!G.blocked[i] && Math.hypot(gx * CELL + CELL / 2 - x, gy * CELL + CELL / 2 - y) <= r) cells.push(i);
+    }
+    return cells;
+  }
+
+  // An end of a route is a room ({ id }) or a free spot on the plan ({ x, y }).
+  const isPoint = t => t.x != null;
+  const endCells = (f, t, reach) => (isPoint(t) ? pointCells(f, t.x, t.y, reach) : roomCells(f, t.id, reach));
+
+  function routeOnFloor(f, a, b) {
     const G = gridOf(f);
     for (const reach of REACH_STEPS) {
-      const cells = astar(G, roomCells(f, aId, reach), roomCells(f, bId, reach));
-      if (cells) { const pts = smooth(G, cells); return { pts, length: polyLength(pts) }; }
+      const cells = astar(G, endCells(f, a, reach), endCells(f, b, reach));
+      if (!cells) continue;
+      const pts = smooth(G, cells);
+      if (isPoint(a)) pts.unshift([a.x, a.y]); // draw the line from the exact spot, not the grid cell
+      if (isPoint(b)) pts.push([b.x, b.y]);
+      return { pts, length: polyLength(pts) };
     }
     return null;
   }
@@ -210,16 +229,16 @@ function createRouter(floors) {
   function route(from, to, pref = 'any') {
     const fa = floorById(from.floor), fb = floorById(to.floor);
     if (fa === fb) {
-      const s = routeOnFloor(fa, from.id, to.id);
+      const s = routeOnFloor(fa, from, to);
       return s ? { segments: [{ floor: fa.id, ...s }], transfer: null, length: s.length } : { error: 'no-path' };
     }
     const cands = shafts(fa, fb, pref);
     if (!cands.length) return { error: 'no-shaft' };
     let best = null;
     for (const c of cands) { // walk to the shaft, ride it, walk from it; keep the shortest total walk
-      const s1 = routeOnFloor(fa, from.id, c.a.id);
+      const s1 = routeOnFloor(fa, from, c.a);
       if (!s1 || (best && s1.length >= best.length)) continue;
-      const s2 = routeOnFloor(fb, c.b.id, to.id);
+      const s2 = routeOnFloor(fb, c.b, to);
       if (!s2) continue;
       const length = s1.length + s2.length;
       if (!best || length < best.length) {
