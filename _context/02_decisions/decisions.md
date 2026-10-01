@@ -24,6 +24,7 @@ Mỗi quyết định ghi ngày chốt. Khi một quyết định thay đổi, s
 | D19 | Kiểm thử bằng pytest, fixture lấy từ ground truth gán tay. Làm ground truth tầng 2 Hoàn Mỹ trước. | 2026-09-29 |
 | D20 | Môi trường Python quản lý bằng uv. `pyproject.toml` và `uv.lock` ở gốc repo, Python 3.13. Bỏ `requirements.txt`. | 2026-09-29 |
 | D21 | Web app có nút "Tôi bị lạc" và trang CRM cho bác sĩ (`src/web/crm.html`). Realtime qua WebSocket `/live` (thư viện `ws`). Không multi-tenant, không đăng nhập, chỉ 2 vai: bệnh nhân và bác sĩ. Trạng thái giữ trong bộ nhớ server. Backend tách riêng ở `src/backend/` để web và app Android dùng chung, web ở `src/web/`. Vị trí bệnh nhân lấy theo mốc: phòng xuất phát và bước chỉ đường hiện tại, chưa có định vị thật. | 2026-10-01 |
+| D22 | Backend chạy trên VPS của team, chưa có domain. HTTPS dùng Caddy với tên miễn phí `<ip-gạch-nối>.sslip.io`. Web tĩnh để ở provider (Cloudflare Pages hoặc Vercel), gọi vào backend đó. CD bằng 1 file GitHub Actions (`.github/workflows/ci-cd.yml`): chạy test, code vào `main` thì SSH vào VPS, kéo code, chạy lại server bằng `nohup`. SSH key để trong GitHub Secrets, không commit. | 2026-10-01 |
 | D9 | Tài liệu viết tiếng Việt, ngắn, tường minh, không dùng gạch dài. `AGENTS.md` là file gốc, `CLAUDE.md` import `AGENTS.md`. | 2026-09-24 |
 
 ## Chưa chốt

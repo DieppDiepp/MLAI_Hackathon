@@ -52,3 +52,33 @@ Server gửi:
 Client gửi: `{"type":"ack","id":str}` (bấm "Tôi đang tới") và `{"type":"done","id":str}` (bấm "Đã xử lý xong").
 
 Không có đăng nhập: ai biết địa chỉ đều nối được với vai bác sĩ. Chỉ dùng cho demo.
+
+## Deploy lên VPS (CD)
+
+Một file: `.github/workflows/ci-cd.yml`.
+
+- Push hoặc mở pull request vào `main`: chạy `npm test` (CI).
+- Code vào `main` (push hoặc merge pull request) và CI xanh: SSH vào VPS, kéo code mới, `npm ci`, tắt server cũ, chạy lại bằng `nohup`, gọi thử `/api/floors`. Log ở `~/loikham-backend.log` trên VPS.
+- Chạy tay: tab Actions, chọn "CI/CD", bấm "Run workflow".
+
+Cài một lần trên VPS: Node.js 20 trở lên, git, clone repo (repo private nên cần deploy key chỉ đọc, thêm ở repo > Settings > Deploy keys).
+
+Secrets (repo > Settings > Secrets and variables > Actions). Không commit các giá trị này vào repo.
+
+| Secret | Giá trị |
+|---|---|
+| `VPS_HOST` | IP của VPS |
+| `VPS_USER` | User SSH |
+| `VPS_SSH_KEY` | Nội dung khóa riêng SSH vào VPS |
+| `VPS_APP_DIR` | Thư mục repo trên VPS, ví dụ `/home/ubuntu/MLAI_Hackathon` |
+| `VPS_PORT` | Cổng SSH, bỏ trống thì dùng 22 |
+
+HTTPS không cần domain: cài Caddy trên VPS, mở cổng 80 và 443, ghi vào `/etc/caddy/Caddyfile` (thay `1-2-3-4` bằng IP, nối bằng gạch):
+
+```
+1-2-3-4.sslip.io {
+    reverse_proxy localhost:3000
+}
+```
+
+Rồi `sudo systemctl reload caddy`. Web đặt `API_BASE = 'https://1-2-3-4.sslip.io'` trong `src/web/config.js`.
