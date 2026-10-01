@@ -1,0 +1,718 @@
+// Lối Khám web client.
+// Draws the floors (3D stack "Tất cả" or one 2D floor), asks the server for routes (/api/route),
+// and renders the side panel (search, route, steps, turn-by-turn). No framework, no build step.
+'use strict';
+
+// ---------------------------------------------------------------- constants
+const GAP = 680;            // vertical distance between floors in the 3D stack (plan pixels)
+const DUR = 900;            // 3D <-> 2D transition length, ms
+const EASE = 'cubic-bezier(.6,0,.2,1)';
+const PAD = 18;             // floor plate margin around the drawing
+const ISO = { tilt: 56, spin: -32 };
+const DEFAULT_FROM = { floor: 'tang-2', id: 48 };   // "Quầy đăng ký khám" (registration desk)
+const DEFAULT_TO = { floor: 'tang-3', id: 4 };
+
+// ---------------------------------------------------------------- state
+const S = {
+  hospital: null, floors: [],
+  view: 'all',              // 'all' = 3D stack, otherwise a floor id shown in 2D
+  from: DEFAULT_FROM, to: DEFAULT_TO, pref: 'any',
+  plan: null, steps: [], loading: false,
+  sel: null,                // room tapped on the map: { floor, id }
+  search: null,             // { field: 'from' | 'to', q }
+  nav: false, step: 0,
+  lang: 'vi',
+  cam: null, fit: 1, anim: false, userMoved: false,
+  iso: { ...ISO }
+};
+let PW = 1795, PH = 734;    // plan size, read from the data
+let animTimer = 0, routeSeq = 0, overlayQueued = false;
+
+const $ = id => document.getElementById(id);
+const el = {
+  panel: $('panel'), body: $('panel-body'), map: $('map'), world: $('world'), overlay: $('overlay'),
+  lines: $('overlay-lines'), items: $('overlay-items'), chip: $('view-chip'), rail: $('rail'),
+  empty: $('empty-card'), status: $('map-status'), lang: $('lang-btn'), hospital: $('hospital-name')
+};
+
+// ---------------------------------------------------------------- text helpers
+const T = (vi, en) => (S.lang === 'vi' ? vi : en);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const VOWELS = /[AEIOUYĂÂÊÔƠƯÁÀẢÃẠÉÈẺẼẸÍÌỈĨỊÓÒỎÕỌÚÙỦŨỤÝỲỶỸỴẮẰẲẴẶẤẦẨẪẬẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰ]/i;
+// "PHÒNG KHÁM NỘI" -> "Phòng khám nội". Short codes without vowels (e.g. "CT") keep their case.
+const sentence = s => (s || '').trim().split(/\s+/).map((w, i) => {
+  if (w.length <= 3 && !VOWELS.test(w)) return w;
+  const l = w.toLocaleLowerCase('vi');
+  return i === 0 ? l.charAt(0).toLocaleUpperCase('vi') + l.slice(1) : l;
+}).join(' ');
+const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+
+const floorOf = id => S.floors.find(f => f.id === id);
+const floorName = id => { const f = floorOf(id); return f ? T(f.name, f.name_en) : ''; };
+const roomOf = t => { const f = t && floorOf(t.floor); return f && f.data ? f.data.rooms[t.id] : null; };
+const isShaft = r => r && (r.kind === 'elevator' || r.kind === 'stair');
+function roomName(r) {
+  if (!r) return '';
+  if (isShaft(r)) {
+    const base = S.lang === 'en' && r.name_en ? sentence(r.name_en) : sentence(r.name);
+    const suf = r.kind === 'elevator' && r.link ? r.link.replace(/^elevator-/, '') : '';
+    return base + (suf && suf.length <= 3 ? ' ' + suf : '');
+  }
+  const raw = S.lang === 'en' && r.name_en ? r.name_en : r.name;
+  return sentence(raw) || T('Không tên', 'Unnamed');
+}
+const roomAlt = r => (r && !isShaft(r) ? sentence(S.lang === 'en' ? r.name : r.name_en) : '');
+const roomIcon = r => (r && r.kind === 'elevator' ? 'elevator' : r && r.kind === 'stair' ? 'stairs' : 'meeting_room');
+const sameTarget = (a, b) => a && b && a.floor === b.floor && a.id === b.id;
+const onRoute = id => !!(S.plan && !S.plan.error && S.plan.segments.some(s => s.floor === id));
+const bbox = poly => {
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+const center = poly => { const [a, b, c, d] = bbox(poly); return [(a + c) / 2, (b + d) / 2]; };
+const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
+
+// ---------------------------------------------------------------- API
+async function api(url) {
+  const r = await fetch(url);
+  if (!r.ok && r.status !== 400) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+async function loadFloors() {
+  try {
+    const res = await api('/api/floors');
+    S.hospital = res.hospital;
+    S.floors = res.floors.sort((a, b) => a.level - b.level);
+    const first = S.floors.find(f => f.data);
+    if (first) { PW = first.data.width; PH = first.data.height; }
+    el.status.hidden = true;
+    buildWorld();
+    renderAll();
+    go('all', false);
+    updateRoute(false);
+  } catch (e) {
+    el.status.textContent = 'Không tải được dữ liệu bản đồ: ' + e.message;
+  }
+}
+
+async function updateRoute(focus = true) {
+  const seq = ++routeSeq;
+  S.plan = null; S.steps = []; S.nav = false;
+  if (!S.from || !S.to) { S.loading = false; renderAll(); return; }
+  S.loading = true;
+  renderAll();
+  try {
+    const q = new URLSearchParams({ from: `${S.from.floor}:${S.from.id}`, to: `${S.to.floor}:${S.to.id}`, pref: S.pref });
+    const plan = await api('/api/route?' + q);
+    if (seq !== routeSeq) return; // a newer request replaced this one
+    S.plan = plan;
+  } catch (e) {
+    if (seq !== routeSeq) return;
+    S.plan = { error: 'network' };
+  }
+  S.loading = false;
+  S.steps = buildSteps();
+  renderAll();
+  if (focus && S.plan && !S.plan.error) go(S.plan.transfer ? 'all' : S.plan.segments[0].floor);
+}
+
+// Route from the server -> 1 step (same floor) or 3 steps (walk, change floor, walk).
+function buildSteps() {
+  const p = S.plan;
+  if (!p || p.error) return [];
+  const m = v => Math.max(1, Math.round(v)) + ' m';
+  const dest = roomName(roomOf(S.to));
+  const walk = T('Đi tới ', 'Walk to ');
+  if (!p.transfer) {
+    const s = p.segments[0];
+    return [{ kind: 'dest', icon: 'flag', title: walk + dest, sub: `${floorName(s.floor)} · ${m(s.meters)}`, view: s.floor, meters: s.meters }];
+  }
+  const [s1, s2] = p.segments;
+  const shaft = roomName(roomOf(p.transfer.a));
+  const up = floorOf(s2.floor).level > floorOf(s1.floor).level;
+  return [
+    { kind: 'walk', icon: 'directions_walk', title: walk + shaft, sub: `${floorName(s1.floor)} · ${m(s1.meters)}`, view: s1.floor, meters: s1.meters },
+    {
+      kind: 'shaft', icon: p.transfer.kind === 'elevator' ? 'elevator' : 'stairs',
+      title: (up ? T('Lên ', 'Go up to ') : T('Xuống ', 'Go down to ')) + floorName(s2.floor),
+      sub: T('Bằng ', 'Via ') + shaft, view: 'all', meters: 0, transfer: true
+    },
+    { kind: 'dest', icon: 'flag', title: walk + dest, sub: `${floorName(s2.floor)} · ${m(s2.meters)}`, view: s2.floor, meters: s2.meters }
+  ];
+}
+
+function remainingMinutes(fromStep) {
+  const a = S.plan && S.plan.assumptions;
+  if (!a) return 1;
+  const rest = S.steps.slice(fromStep);
+  const sec = rest.reduce((s, x) => s + x.meters, 0) / a.walkSpeedMps + rest.filter(x => x.transfer).length * a.floorChangeSec;
+  return Math.max(1, Math.ceil(sec / 60));
+}
+
+// ---------------------------------------------------------------- camera
+// One orthographic camera for both views. 3D: tilted + spun stack. 2D: tilt 0, plan rotated 90°
+// on portrait screens so the wide plan fills a phone. Switching views animates every field.
+function zOf(i, view) {
+  const n = S.floors.length;
+  if (view === 'all') return (i - (n - 1) / 2) * GAP;
+  const k = S.floors.findIndex(f => f.id === view);
+  return (i - k) * GAP * 1.5;
+}
+function proj1(x, y, z, tilt, spin) {
+  const a = spin * Math.PI / 180, t = tilt * Math.PI / 180, qx = x - PW / 2, qy = y - PH / 2;
+  const rx = qx * Math.cos(a) - qy * Math.sin(a), ry = qx * Math.sin(a) + qy * Math.cos(a);
+  return [rx, ry * Math.cos(t) - z * Math.sin(t)];
+}
+function mapSize() { return { w: el.map.clientWidth, h: el.map.clientHeight }; }
+function project(p, z, cam = S.cam) {
+  const { w, h } = mapSize(), [vx, vy] = proj1(p[0], p[1], z, cam.tilt, cam.spin);
+  return [w / 2 + cam.tx + cam.s * vx, h / 2 + cam.ty + cam.s * vy];
+}
+function insets() {
+  const bottom = isMobile() && !el.panel.classList.contains('full') ? el.panel.offsetHeight + 12 : 20;
+  return { top: 84, bottom, left: 20, right: 76 };
+}
+const frameOf = f => (f && f.data ? f.data.frame : [60, 40, PW - 60, PH - 40]);
+const corners = fr => [[fr[0], fr[1]], [fr[2], fr[1]], [fr[2], fr[3]], [fr[0], fr[3]]];
+
+function camFor(view) {
+  const { w, h } = mapSize(), ins = insets(), pts = [];
+  let tilt, spin;
+  if (view === 'all') {
+    tilt = S.iso.tilt; spin = S.iso.spin;
+    S.floors.forEach((f, i) => corners(frameOf(f)).forEach(p => pts.push(proj1(p[0], p[1], zOf(i, 'all'), tilt, spin))));
+  } else {
+    tilt = 0; spin = h > w ? 90 : 0;
+    corners(frameOf(floorOf(view))).forEach(p => pts.push(proj1(p[0], p[1], 0, tilt, spin)));
+  }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+  const aw = Math.max(1, w - ins.left - ins.right), ah = Math.max(1, h - ins.top - ins.bottom);
+  const s = Math.min(aw / (bx1 - bx0), ah / (by1 - by0));
+  const cx = ins.left + aw / 2, cy = ins.top + ah / 2;
+  return { s, tilt, spin, tx: cx - w / 2 - s * (bx0 + bx1) / 2, ty: cy - h / 2 - s * (by0 + by1) / 2 };
+}
+
+function go(view, animate = true) {
+  if (!S.floors.length) return;
+  S.view = view;
+  S.cam = camFor(view);
+  S.fit = S.cam.s;
+  S.userMoved = false;
+  S.anim = animate;
+  clearTimeout(animTimer);
+  applyCamera();
+  renderChrome();
+  if (animate) animTimer = setTimeout(() => { S.anim = false; applyCamera(); }, DUR + 60);
+}
+
+function setCam(cam) {
+  S.cam = cam;
+  if (S.view === 'all') S.iso = { tilt: cam.tilt, spin: cam.spin };
+  S.userMoved = true;
+  S.anim = false;
+  clearTimeout(animTimer);
+  applyCamera();
+}
+
+function zoomAbout(cam, factor, P) {
+  const { w, h } = mapSize();
+  const s = Math.max(S.fit * 0.6, Math.min(S.fit * 7, cam.s * factor)), r = s / cam.s;
+  return { ...cam, s, tx: P[0] - w / 2 - r * (P[0] - w / 2 - cam.tx), ty: P[1] - h / 2 - r * (P[1] - h / 2 - cam.ty) };
+}
+
+// ---------------------------------------------------------------- world (floors)
+function buildWorld() {
+  el.world.innerHTML = '';
+  el.world.style.width = PW + 'px';
+  el.world.style.height = PH + 'px';
+  for (const f of S.floors) {
+    const d = document.createElement('div');
+    d.className = 'floor';
+    d.dataset.floor = f.id;
+    d.style.width = PW + 'px';
+    d.style.height = PH + 'px';
+    const fr = frameOf(f);
+    if (f.data) d.innerHTML = `<div class="slab" style="left:${fr[0] - PAD}px;top:${fr[1] - PAD}px;width:${fr[2] - fr[0] + 2 * PAD}px;height:${fr[3] - fr[1] + 2 * PAD}px"></div>`;
+    d.insertAdjacentHTML('beforeend', `<svg class="floor-svg" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}"></svg>`);
+    f.el = d;
+    f.svg = d.querySelector('svg');
+    el.world.appendChild(d);
+  }
+}
+
+function drawFloors() { S.floors.forEach(drawFloor); }
+
+function drawFloor(f) {
+  const fr = frameOf(f);
+  const plate = `x="${fr[0] - PAD}" y="${fr[1] - PAD}" width="${fr[2] - fr[0] + 2 * PAD}" height="${fr[3] - fr[1] + 2 * PAD}" rx="16"`;
+  if (!f.data) {
+    f.svg.innerHTML = `<rect class="plate todo" ${plate}></rect>
+      <text class="todo-text" x="${(fr[0] + fr[2]) / 2}" y="${(fr[1] + fr[3]) / 2}" text-anchor="middle" dominant-baseline="middle">${esc(floorName(f.id) + ' — ' + T('chưa có sơ đồ', 'no map yet'))}</text>`;
+    return;
+  }
+  const mark = (t, i) => t && t.floor === f.id && t.id === i;
+  const parts = [`<rect class="plate${S.view === 'all' && onRoute(f.id) ? ' on-route' : ''}" ${plate}></rect>`];
+  const highlighted = [];
+  f.data.rooms.forEach((r, i) => {
+    const hl = mark(S.sel, i) ? '#1a73e8' : mark(S.to, i) ? '#d93025' : mark(S.from, i) ? '#188038' : null;
+    const poly = `<polygon class="room${hl ? ' hl' : ''}" data-room="${i}" points="${r.polygon.map(p => p.join(',')).join(' ')}" style="fill:${esc(r.color || '#cfe0e8')}${hl ? ';stroke:' + hl : ''}"></polygon>`;
+    (hl ? highlighted : parts).push(poly); // highlighted rooms drawn last so their outline is on top
+  });
+  parts.push(...highlighted);
+  if (S.plan && !S.plan.error) {
+    for (const seg of S.plan.segments) if (seg.floor === f.id) {
+      const pts = seg.pts.map(q => q.join(',')).join(' ');
+      parts.push(`<polyline class="route-casing" points="${pts}"></polyline><polyline class="route-line" points="${pts}"></polyline>`);
+    }
+  }
+  f.svg.innerHTML = parts.join('');
+}
+
+function applyCamera() {
+  const cam = S.cam;
+  if (!cam) return;
+  const { w, h } = mapSize();
+  const tr = S.anim ? `transform ${DUR}ms ${EASE}` : 'none';
+  Object.assign(el.world.style, {
+    left: w / 2 - PW / 2 + 'px', top: h / 2 - PH / 2 + 'px', transition: tr,
+    transform: `translate(${cam.tx}px, ${cam.ty}px) scale(${cam.s}) rotateX(${cam.tilt}deg) rotateZ(${cam.spin}deg)`
+  });
+  el.world.style.setProperty('--px', 1 / cam.s);
+  S.floors.forEach((f, i) => {
+    const vis = S.view === 'all' || S.view === f.id;
+    Object.assign(f.el.style, {
+      transform: `translateZ(${zOf(i, S.view)}px)`,
+      opacity: vis ? 1 : 0,
+      pointerEvents: vis ? 'auto' : 'none',
+      transition: S.anim ? `transform ${DUR}ms ${EASE}, opacity ${Math.round(DUR * 0.55)}ms ease ${vis ? Math.round(DUR * 0.2) : 0}ms` : 'none'
+    });
+  });
+  el.overlay.classList.toggle('hidden', S.anim);
+  queueOverlay();
+}
+
+// ---------------------------------------------------------------- overlay (labels, pins, floor tags)
+function queueOverlay() {
+  if (overlayQueued) return;
+  overlayQueued = true;
+  const run = () => { if (!overlayQueued) return; overlayQueued = false; renderOverlay(); };
+  requestAnimationFrame(run);
+  setTimeout(run, 50); // fallback: rAF is paused in background tabs/iframes
+}
+
+function renderOverlay() {
+  const cam = S.cam;
+  if (!cam || S.anim) { el.items.innerHTML = ''; el.lines.innerHTML = ''; return; }
+  const { w, h } = mapSize(), is3d = S.view === 'all';
+  const zf = id => zOf(S.floors.findIndex(f => f.id === id), S.view);
+  const P = (p, z) => project(p, z);
+  const items = [], lines = [];
+
+  if (is3d) {
+    // floor tags at the left-most corner of each plate
+    for (const f of S.floors) {
+      const lm = corners(frameOf(f)).map(p => P(p, zf(f.id))).reduce((a, b) => (a[0] < b[0] ? a : b));
+      const cls = ['floor-tag', onRoute(f.id) ? 'on-route' : '', f.data ? '' : 'todo'].join(' ');
+      const text = f.data ? T(`${f.data.rooms.length} phòng`, `${f.data.rooms.length} rooms`) : T('Chưa có sơ đồ', 'No map yet');
+      items.push(`<div class="${cls}" data-floor="${f.id}" style="left:${Math.max(8, lm[0] - 4)}px;top:${lm[1] - 10}px"><i>${f.level}</i>${esc(text)}</div>`);
+    }
+    // dashed lines between matching stairs/elevators of neighbouring floors
+    for (let i = 0; i + 1 < S.floors.length; i++) {
+      const lo = S.floors[i], hi = S.floors[i + 1];
+      if (!lo.data || !hi.data) continue;
+      const byLink = f => Object.fromEntries(f.data.rooms.filter(r => r.link).map(r => [r.link, r]));
+      const A = byLink(lo), B = byLink(hi);
+      for (const k of Object.keys(A)) if (B[k]) {
+        const a = P(center(A[k].polygon), zf(lo.id)), b = P(center(B[k].polygon), zf(hi.id));
+        lines.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${A[k].kind === 'elevator' ? '#1e8e3e' : '#e37400'}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"></line>`);
+      }
+    }
+  }
+
+  const p = S.plan, visible = id => is3d || S.view === id;
+  if (p && !p.error) {
+    const s0 = p.segments[0], sl = p.segments[p.segments.length - 1];
+    if (p.transfer) {
+      const ra = roomOf(p.transfer.a), rb = roomOf(p.transfer.b);
+      const a = P(center(ra.polygon), zf(s0.floor)), b = P(center(rb.polygon), zf(sl.floor));
+      const icon = p.transfer.kind === 'elevator' ? 'elevator' : 'stairs';
+      if (is3d) lines.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="8" stroke-linecap="round"></line><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#1a73e8" stroke-width="4" stroke-linecap="round"></line>`);
+      if (visible(s0.floor)) items.push(`<div class="pin-shaft" style="left:${a[0]}px;top:${a[1]}px"><span class="ms sm">${icon}</span></div>`);
+      if (visible(sl.floor)) items.push(`<div class="pin-shaft" style="left:${b[0]}px;top:${b[1]}px"><span class="ms sm">${icon}</span></div>`);
+    }
+    if (visible(s0.floor)) { const q = P(s0.pts[0], zf(s0.floor)); items.push(`<div class="pin-start" style="left:${q[0]}px;top:${q[1]}px"></div>`); }
+    if (visible(sl.floor)) { const q = P(sl.pts[sl.pts.length - 1], zf(sl.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px">location_on</span>`); }
+  }
+
+  if (!is3d) {
+    const f = floorOf(S.view);
+    if (f && f.data) {
+      // font grows a little with zoom; a label is drawn only if it fits inside its room
+      const fs = Math.max(10, Math.min(14, Math.round(10 + (cam.s / S.fit - 1) * 2.2)));
+      const box = (x0, y0, x1, y1) => {
+        const c = corners([x0, y0, x1, y1]).map(q => P(q, 0)), xs = c.map(q => q[0]), ys = c.map(q => q[1]);
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      };
+      const put = (text, cx, cy, bw, bh, color, area) => {
+        if (bw < 26 || bh < fs + 2 || cx < -40 || cy < -40 || cx > w + 40 || cy > h + 40) return;
+        const lh = fs * 1.15, maxLines = Math.min(3, Math.floor((bh - 2) / lh)), cw = fs * (area ? 0.62 : 0.55);
+        let n = 1, cur = 0;
+        for (const word of text.split(' ')) {
+          const L = word.length * cw;
+          if (L > bw - 4) return;               // never break inside a word: hide instead
+          if (cur && cur + cw + L > bw - 4) { n++; cur = L; } else cur += (cur ? cw : 0) + L;
+        }
+        if (n > maxLines) return;
+        items.push(`<div class="lbl${area ? ' area' : ''}" style="left:${cx}px;top:${cy}px;width:${bw - 4}px;font-size:${area ? fs - 1 : fs}px;line-height:${lh}px${area ? '' : ';color:' + esc(color)}">${esc(text)}</div>`);
+      };
+      for (const r of f.data.rooms) {
+        if (!r.name) continue;
+        const b = box(...bbox(r.polygon));
+        const c = r.label_at ? P(r.label_at, 0) : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+        const bw = r.label_at ? 2 * Math.min(c[0] - b[0], b[2] - c[0]) : b[2] - b[0];
+        const bh = r.label_at ? 2 * Math.min(c[1] - b[1], b[3] - c[1]) : b[3] - b[1];
+        put(roomName(r), c[0], c[1], bw, bh, r.text_color || '#1f1f1f', false);
+      }
+      for (const a of f.data.labels || []) {
+        const b = box(a.at[0] - a.w / 2, a.at[1] - a.h / 2, a.at[0] + a.w / 2, a.at[1] + a.h / 2), c = P(a.at, 0);
+        put(sentence(S.lang === 'en' && a.name_en ? a.name_en : a.name), c[0], c[1], b[2] - b[0], b[3] - b[1], '', true);
+      }
+    }
+  }
+  el.lines.innerHTML = lines.join('');
+  el.items.innerHTML = items.join('');
+}
+
+// ---------------------------------------------------------------- map chrome (rail, view chip, empty card)
+function renderChrome() {
+  const v = S.view;
+  const btn = (key, inner, cls, label) => `<button class="${cls}" data-action="view" data-arg="${key}" aria-label="${esc(label)}">${inner}</button>`;
+  el.rail.innerHTML = [btn('all', '<span class="ms">view_in_ar</span>', v === 'all' ? 'on' : '', T('Tất cả tầng (3D)', 'All floors (3D)'))]
+    .concat([...S.floors].reverse().map(f => btn(f.id,
+      `${f.level}${onRoute(f.id) ? '<span class="dot"></span>' : ''}`,
+      [v === f.id ? 'on' : '', f.data ? '' : 'dim'].join(' '), floorName(f.id))))
+    .join('');
+
+  const cur = floorOf(v);
+  let title, sub;
+  if (v === 'all') {
+    title = T('Tất cả các tầng', 'All floors');
+    sub = S.nav && S.plan && S.plan.transfer
+      ? T('Đổi tầng tại ', 'Change floor at ') + roomName(roomOf(S.plan.transfer.a))
+      : T('Chạm một tầng để mở · kéo để xoay', 'Tap a floor to open · drag to rotate');
+  } else {
+    title = floorName(v);
+    sub = cur && cur.data ? T(`${cur.data.rooms.length} phòng · chạm phòng để xem`, `${cur.data.rooms.length} rooms · tap a room`) : T('Chưa có dữ liệu', 'No data yet');
+  }
+  el.chip.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+
+  const empty = cur && !cur.data;
+  el.empty.hidden = !empty;
+  if (empty) {
+    el.empty.innerHTML = `<span class="ms">construction</span>
+      <b>${esc(T(`${floorName(v)} chưa có sơ đồ`, `${floorName(v)} has no map yet`))}</b>
+      <span>${esc(T('Dữ liệu tầng này đang được cập nhật.', 'This floor is still being mapped.'))}</span>
+      <button class="btn" data-action="view" data-arg="all">${esc(T('Xem tất cả tầng', 'View all floors'))}</button>`;
+  }
+}
+
+// ---------------------------------------------------------------- panel
+function renderPanel() {
+  el.lang.textContent = S.lang === 'vi' ? 'VI' : 'EN';
+  el.hospital.textContent = S.hospital ? T(S.hospital.name, S.hospital.name_en) : '';
+  el.panel.classList.toggle('full', !!S.search);
+  if (S.search) return renderSearch();
+
+  const html = [];
+  if (S.nav) html.push(navHtml());
+  else {
+    if (S.sel) html.push(roomCardHtml());
+    if (S.to) html.push(routeHtml());
+    else html.push(idleHtml());
+  }
+  el.body.innerHTML = html.join('');
+}
+
+function idleHtml() {
+  const from = roomOf(S.from);
+  return `<button class="search-pill" data-action="search" data-arg="to"><span class="ms">search</span>${esc(T('Bạn muốn đến đâu?', 'Where do you want to go?'))}</button>
+    ${from ? `<div class="hint">${esc(T('Điểm xuất phát', 'Starting point'))}: <b>${esc(roomName(from))}</b> · ${esc(floorName(S.from.floor))}.
+      <a href="#" data-action="search" data-arg="from">${esc(T('Đổi', 'Change'))}</a></div>` : ''}
+    <div class="hint">${esc(T('Hoặc mở một tầng và chạm vào phòng bất kỳ trên bản đồ.', 'Or open a floor and tap any room on the map.'))}</div>`;
+}
+
+function routeHtml() {
+  const from = roomOf(S.from), to = roomOf(S.to);
+  const field = (key, label, r, t) => `<button class="route-field" data-action="search" data-arg="${key}">
+      <small>${esc(label)}${t ? ' · ' + esc(floorName(t.floor)) : ''}</small>
+      <span class="${r ? '' : 'placeholder'}">${esc(r ? roomName(r) : T('Chọn điểm', 'Choose a place'))}</span></button>`;
+  const prefs = [['any', T('Nhanh nhất', 'Fastest'), 'bolt'], ['elevator', T('Chỉ thang máy', 'Elevator only'), 'accessible'], ['stair', T('Chỉ thang bộ', 'Stairs only'), 'stairs']];
+  let result = '';
+  const p = S.plan;
+  if (S.loading) result = `<div class="loading-row"><div class="spinner"></div>${esc(T('Đang tìm đường…', 'Finding a route…'))}</div>`;
+  else if (p && p.error) {
+    const shaft = S.pref === 'elevator' ? T('thang máy', 'elevator') : S.pref === 'stair' ? T('thang bộ', 'stairs') : T('thang', 'stairs or elevator');
+    const msg = p.error === 'no-shaft'
+      ? T(`Không có ${shaft} nối ${floorName(S.from.floor)} với ${floorName(S.to.floor)}. Thử chọn “Nhanh nhất”.`, `No ${shaft} connects ${floorName(S.from.floor)} and ${floorName(S.to.floor)}. Try “Fastest”.`)
+      : p.error === 'network' ? T('Không kết nối được máy chủ.', 'Could not reach the server.')
+      : T('Không tìm được đường đi giữa hai điểm này.', 'No route between these two places.');
+    result = `<div class="error-row"><span class="ms">error</span><div>${esc(msg)}</div></div>`;
+  } else if (p) {
+    const via = p.transfer ? T('qua ', 'via ') + roomName(roomOf(p.transfer.a)) : T('cùng tầng', 'same floor');
+    result = `<div class="summary"><b>${p.minutes} ${esc(T('phút', 'min'))}</b><span>${p.meters} m · ${esc(via)}</span></div>
+      <button class="btn btn-primary" data-action="start-nav"><span class="ms fill md">navigation</span>${esc(T('Bắt đầu chỉ đường', 'Start directions'))}</button>
+      <div class="section-label">${esc(T('Các bước', 'Steps'))}</div>
+      ${stepsHtml(-1)}`;
+  }
+  return `<div class="route-card">
+      <div class="route-rail"><div class="dot-start"></div><div class="dash"></div><span class="ms fill sm">location_on</span></div>
+      <div class="route-fields">${field('from', T('Từ', 'From'), from, S.from)}${field('to', T('Đến', 'To'), to, S.to)}</div>
+      <div class="route-actions">
+        <button class="icon-btn" data-action="clear-route" aria-label="${esc(T('Đóng lộ trình', 'Close route'))}"><span class="ms">close</span></button>
+        <button class="icon-btn" data-action="swap" aria-label="${esc(T('Đổi chiều', 'Swap'))}"><span class="ms" style="color:var(--ink)">swap_vert</span></button>
+      </div>
+    </div>
+    <div class="chips">${prefs.map(([k, label, icon]) => `<button class="chip${S.pref === k ? ' on' : ''}" data-action="pref" data-arg="${k}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('')}</div>
+    ${result}`;
+}
+
+function stepsHtml(current) {
+  return `<div class="steps">${S.steps.map((s, i) => `<button class="step${i === current ? ' current' : ''}" data-action="focus-step" data-arg="${i}">
+      <div class="step-icon ${s.kind}"><span class="ms md">${s.icon}</span></div>
+      <div class="step-text"><b>${esc(s.title)}</b><span>${esc(s.sub)}</span></div>
+      <span class="ms md go">map</span></button>`).join('')}</div>`;
+}
+
+function roomCardHtml() {
+  const r = roomOf(S.sel);
+  if (!r) return '';
+  const alt = roomAlt(r);
+  return `<div class="room-card">
+      <div class="room-head">
+        <div class="swatch" style="background:${esc(r.color || '#90a4ae')}"></div>
+        <div class="room-title"><b>${esc(roomName(r))}</b>${alt ? `<span>${esc(alt)}</span>` : ''}
+          <div class="tags"><span class="tag">${esc(floorName(S.sel.floor))}</span>${isShaft(r) ? `<span class="tag green">${esc(T('Nối các tầng', 'Connects floors'))}</span>` : ''}</div>
+        </div>
+        <button class="icon-btn" data-action="close-room" aria-label="${esc(T('Đóng', 'Close'))}"><span class="ms md">close</span></button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" data-action="route-to-room"><span class="ms md">directions</span>${esc(T('Đến đây', 'Go here'))}</button>
+        <button class="btn btn-outline" data-action="route-from-room"><span class="ms md">trip_origin</span>${esc(T('Đi từ đây', 'Start here'))}</button>
+      </div>
+    </div>`;
+}
+
+function navHtml() {
+  const s = S.steps[S.step] || {}, last = S.step >= S.steps.length - 1;
+  return `<div class="nav-banner"><div class="bubble"><span class="ms lg">${s.icon || 'navigation'}</span></div>
+      <div><b>${esc(s.title)}</b><span>${esc(s.sub)}</span></div></div>
+    <div class="nav-progress">
+      <div><small>${esc(T(`Bước ${S.step + 1}/${S.steps.length}`, `Step ${S.step + 1} of ${S.steps.length}`))}</small>
+        <b>${esc(T(`Còn ~${remainingMinutes(S.step)} phút`, `~${remainingMinutes(S.step)} min left`))}</b></div>
+      <button class="btn btn-danger" data-action="exit-nav">${esc(T('Thoát', 'Exit'))}</button>
+    </div>
+    <div class="progress">${S.steps.map((_, i) => `<i class="${i <= S.step ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="btn-row">
+      <button class="btn btn-outline" data-action="prev-step" ${S.step > 0 ? '' : 'disabled'} style="flex:0 0 48px;padding:0"><span class="ms">arrow_back</span></button>
+      <button class="btn btn-primary" data-action="next-step">${esc(last ? T('Đã đến nơi', 'Arrived') : T('Bước tiếp theo', 'Next step'))}<span class="ms md">${last ? 'check' : 'arrow_forward'}</span></button>
+    </div>
+    ${stepsHtml(S.step)}`;
+}
+
+// Search keeps its input element between keystrokes; only the result list is re-rendered.
+function renderSearch() {
+  let input = el.body.querySelector('#search-input');
+  if (!input) {
+    el.body.innerHTML = `<div class="search-head">
+        <button class="icon-btn" data-action="close-search" aria-label="${esc(T('Quay lại', 'Back'))}"><span class="ms" style="color:var(--ink)">arrow_back</span></button>
+        <div class="search-box"><input id="search-input" autocomplete="off"><button class="icon-btn" data-action="clear-query" aria-label="${esc(T('Xóa', 'Clear'))}"><span class="ms md">close</span></button></div>
+      </div>
+      <div class="chips" id="quick-chips"></div>
+      <div class="section-label" id="results-label"></div>
+      <div class="results" id="results"></div>`;
+    input = el.body.querySelector('#search-input');
+    input.value = S.search.q;
+    setTimeout(() => input.focus(), 0);
+  }
+  input.placeholder = S.search.field === 'from' ? T('Bạn đang ở đâu?', 'Where are you now?') : T('Bạn muốn đến đâu?', 'Where do you want to go?');
+  const quick = [[T('Thang máy', 'Elevator'), 'elevator', 'thang may'], [T('Vệ sinh', 'Toilet'), 'wc', 've sinh'], [T('Khám', 'Clinic'), 'stethoscope', 'kham'], [T('Quầy', 'Counter'), 'support_agent', 'quay'], [T('Cách ly', 'Isolation'), 'shield', 'cach ly']];
+  el.body.querySelector('#quick-chips').innerHTML = quick.map(([label, icon, term]) =>
+    `<button class="chip square${norm(S.search.q) === term ? ' on' : ''}" data-action="quick" data-arg="${term}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('');
+  const results = searchRooms(S.search.q);
+  el.body.querySelector('#results-label').textContent = S.search.q.trim() ? T(`${results.length} kết quả`, `${results.length} results`) : T('Tất cả phòng & khoa', 'All rooms & departments');
+  el.body.querySelector('#results').innerHTML = results.length ? results.map(({ f, r, i }) => `<button class="result" data-action="pick" data-arg="${f.id}:${i}">
+      <div class="swatch" style="background:${esc(r.color || '#90a4ae')}"><span class="ms sm">${roomIcon(r)}</span></div>
+      <div class="result-text"><b>${esc(roomName(r))}</b><span>${esc(roomAlt(r) || '—')}</span></div>
+      <span class="tag">${esc(floorName(f.id))}</span></button>`).join('')
+    : `<div class="hint" style="padding:12px 16px">${esc(T('Không tìm thấy phòng phù hợp.', 'No matching rooms.'))}</div>`;
+}
+
+// Accent-insensitive search over Vietnamese and English names ("phong kham" finds "PHÒNG KHÁM").
+function searchRooms(q) {
+  const nq = norm(q).trim(), all = [];
+  for (const f of S.floors) if (f.data) f.data.rooms.forEach((r, i) => { if (r.name && !/^\d+$/.test(r.name)) all.push({ f, r, i }); });
+  if (!nq) return all.filter(x => !isShaft(x.r));
+  return all.filter(({ r }) => norm(r.name).includes(nq) || norm(r.name_en).includes(nq))
+    .sort((a, b) => (norm(b.r.name).startsWith(nq) ? 1 : 0) - (norm(a.r.name).startsWith(nq) ? 1 : 0))
+    .slice(0, 60);
+}
+
+function renderAll() {
+  if (!S.floors.length) return;
+  drawFloors();
+  renderChrome();
+  renderPanel();
+  queueOverlay();
+}
+
+// ---------------------------------------------------------------- actions
+const actions = {
+  view: v => { if (S.view !== v) go(v); },
+  recenter: () => go(S.view),
+  lang: () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; document.documentElement.lang = S.lang; S.steps = buildSteps(); renderAll(); },
+  'toggle-sheet': () => { el.panel.classList.toggle('collapsed'); },
+  search: field => { S.search = { field, q: '' }; el.panel.classList.remove('collapsed'); el.body.innerHTML = ''; renderPanel(); },
+  'close-search': () => { S.search = null; el.body.innerHTML = ''; renderPanel(); refitSoon(); },
+  'clear-query': () => { S.search.q = ''; const i = $('search-input'); i.value = ''; i.focus(); renderSearch(); },
+  quick: term => { S.search.q = term; $('search-input').value = term; renderSearch(); },
+  pick: arg => {
+    const [floor, id] = arg.split(':');
+    const t = { floor, id: Number(id) };
+    if (S.search.field === 'from') S.from = t; else S.to = t;
+    if (!S.from) S.from = DEFAULT_FROM;
+    S.search = null; S.sel = null;
+    el.body.innerHTML = '';
+    updateRoute(true);
+  },
+  swap: () => { if (S.from && S.to) { [S.from, S.to] = [S.to, S.from]; updateRoute(true); } },
+  'clear-route': () => { S.to = null; routeSeq++; updateRoute(false); },
+  pref: k => { if (S.pref !== k) { S.pref = k; updateRoute(true); } },
+  'focus-step': i => { const s = S.steps[Number(i)]; if (s) { if (S.nav) { S.step = Number(i); renderPanel(); } go(s.view); } },
+  'start-nav': () => { if (!S.steps.length) return; S.nav = true; S.step = 0; S.sel = null; renderAll(); go(S.steps[0].view); },
+  'next-step': () => {
+    if (S.step >= S.steps.length - 1) return actions['exit-nav']();
+    S.step++; renderPanel(); renderChrome(); go(S.steps[S.step].view);
+  },
+  'prev-step': () => { if (S.step > 0) { S.step--; renderPanel(); renderChrome(); go(S.steps[S.step].view); } },
+  'exit-nav': () => { S.nav = false; S.step = 0; renderAll(); },
+  'close-room': () => { S.sel = null; renderAll(); },
+  'route-to-room': () => {
+    const t = S.sel;
+    S.sel = null; S.to = t;
+    if (!S.from || sameTarget(S.from, t)) { S.from = sameTarget(DEFAULT_FROM, t) ? null : DEFAULT_FROM; }
+    if (!S.from) return actions.search('from');
+    updateRoute(true);
+  },
+  'route-from-room': () => {
+    const t = S.sel;
+    S.sel = null; S.from = t;
+    if (!S.to || sameTarget(S.to, t)) { S.to = null; renderAll(); return actions.search('to'); }
+    updateRoute(true);
+  }
+};
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-action]');
+  if (!b || b.disabled) return;
+  e.preventDefault();
+  const fn = actions[b.dataset.action];
+  if (fn) fn(b.dataset.arg);
+});
+el.body.addEventListener('input', e => {
+  if (e.target.id === 'search-input') { S.search.q = e.target.value; renderSearch(); }
+});
+el.body.addEventListener('keydown', e => {
+  if (e.target.id === 'search-input' && e.key === 'Enter') {
+    const first = el.body.querySelector('.result');
+    if (first) first.click();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (S.search) actions['close-search']();
+  else if (S.nav) actions['exit-nav']();
+  else if (S.sel) actions['close-room']();
+  else if (S.view !== 'all') go('all');
+});
+
+// ---------------------------------------------------------------- gestures
+// 3D: drag = orbit, pinch/wheel = zoom, tap a floor = open it.
+// 2D: drag = pan, pinch/wheel = zoom, tap a room = room card, tap elsewhere = close card.
+const ptrs = new Map();
+let drag = null, pinch = null;
+const local = e => { const r = el.map.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+el.map.addEventListener('pointerdown', e => {
+  if (!S.cam || e.target.closest('.map-chrome')) return;
+  const p = local(e);
+  ptrs.set(e.pointerId, p);
+  if (ptrs.size === 1) drag = { x0: p[0], y0: p[1], moved: 0, target: e.target, cam: { ...S.cam } };
+  else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    pinch = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], cam: { ...S.cam } };
+    if (drag) drag.moved = 99;
+  }
+});
+window.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const p = local(e);
+  ptrs.set(e.pointerId, p);
+  if (pinch && ptrs.size >= 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const c = zoomAbout(pinch.cam, d / pinch.d0, pinch.m0);
+    c.tx += m[0] - pinch.m0[0]; c.ty += m[1] - pinch.m0[1];
+    return setCam(c);
+  }
+  if (!drag) return;
+  const dx = p[0] - drag.x0, dy = p[1] - drag.y0;
+  drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
+  if (drag.moved < 6) return;
+  const c = { ...drag.cam };
+  if (S.view === 'all') { c.spin = drag.cam.spin + dx * 0.3; c.tilt = Math.max(28, Math.min(78, drag.cam.tilt - dy * 0.25)); }
+  else { c.tx += dx; c.ty += dy; }
+  setCam(c);
+});
+const endPointer = e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x0: p[0], y0: p[1], moved: 99, cam: { ...S.cam } }; }
+  else if (ptrs.size === 0) { const d = drag; drag = null; if (d && d.moved < 6) tap(d.target); }
+};
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
+el.map.addEventListener('wheel', e => {
+  if (!S.cam) return;
+  e.preventDefault();
+  setCam(zoomAbout(S.cam, Math.exp(-e.deltaY * 0.0022), local(e)));
+}, { passive: false });
+
+function tap(target) {
+  if (!target || !target.closest) return;
+  const fe = target.closest('[data-floor]'), re = target.closest('[data-room]');
+  if (S.view === 'all') { if (fe) go(fe.dataset.floor); return; }
+  if (S.nav) return;
+  if (re) {
+    S.sel = { floor: S.view, id: Number(re.dataset.room) };
+    S.search = null;
+    el.panel.classList.remove('collapsed');
+    renderAll();
+  } else if (S.sel) {
+    S.sel = null;
+    renderAll();
+  }
+}
+
+// ---------------------------------------------------------------- layout changes
+let refitTimer = 0;
+function refitSoon() {
+  clearTimeout(refitTimer);
+  refitTimer = setTimeout(() => { if (!S.userMoved && !S.anim) go(S.view, false); }, 240);
+}
+window.addEventListener('resize', () => { if (S.cam) { clearTimeout(refitTimer); refitTimer = setTimeout(() => go(S.view, false), 120); } });
+// On phones the bottom sheet changes height with its content; keep the map fitted above it.
+new ResizeObserver(() => { if (isMobile() && S.cam) refitSoon(); }).observe(el.panel);
+
+loadFloors();
