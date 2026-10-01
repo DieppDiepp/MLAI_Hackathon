@@ -58,6 +58,6 @@ jobs:
             cd src/backend
             npm ci --omit=dev
             pkill -f "^node server.js" || true         # ^ = only the server itself, not this shell
-            PORT=3000 nohup node server.js < /dev/null > "$HOME/loikham-backend.log" 2>&1 &
+            PORT=3100 nohup node server.js < /dev/null > "$HOME/loikham-backend.log" 2>&1 &
             sleep 3
-            curl -fsS http://localhost:3000/api/floors > /dev/null && echo "deploy ok"
+            curl -fsS http://localhost:3100/api/floors > /dev/null && echo "deploy ok"

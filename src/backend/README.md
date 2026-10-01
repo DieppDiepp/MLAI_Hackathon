@@ -73,12 +73,23 @@ Secrets (repo > Settings > Secrets and variables > Actions). Không commit các 
 | `VPS_APP_DIR` | Thư mục repo trên VPS, ví dụ `/home/ubuntu/MLAI_Hackathon` |
 | `VPS_PORT` | Cổng SSH, bỏ trống thì dùng 22 |
 
-HTTPS không cần domain: cài Caddy trên VPS, mở cổng 80 và 443, ghi vào `/etc/caddy/Caddyfile` (thay `1-2-3-4` bằng IP, nối bằng gạch):
+Trên VPS, backend chạy ở cổng **3100** (cổng 3000 của VPS đã có dịch vụ khác). Đổi cổng: sửa 2 chỗ `3100` trong `.github/workflows/ci-cd.yml` và cổng trong Caddyfile.
+
+HTTPS không cần domain: cài Caddy trên VPS, dùng tên `45-128-222-24.sslip.io` (dịch vụ DNS miễn phí, tự trỏ về IP `45.128.222.24`). VPS đã có nginx giữ cổng 80, nên Caddy chỉ dùng cổng 443 và lấy chứng chỉ qua cổng 443 (không đụng tới nginx). Mở cổng 443, rồi ghi `/etc/caddy/Caddyfile`:
 
 ```
-1-2-3-4.sslip.io {
-    reverse_proxy localhost:3000
+{
+	http_port 8081
+}
+
+https://45-128-222-24.sslip.io {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	reverse_proxy localhost:3100
 }
 ```
 
-Rồi `sudo systemctl reload caddy`. Web đặt `API_BASE = 'https://1-2-3-4.sslip.io'` trong `src/web/config.js`.
+Rồi `sudo systemctl restart caddy`. Web đặt `API_BASE = 'https://45-128-222-24.sslip.io'` trong `src/web/config.js`.
