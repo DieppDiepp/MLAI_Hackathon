@@ -392,7 +392,7 @@ function renderOverlay() {
       const lm = corners(frameOf(f)).map(p => P(p, zf(f.id))).reduce((a, b) => (a[0] < b[0] ? a : b));
       const cls = ['floor-tag', onRoute(f.id) ? 'on-route' : '', f.data ? '' : 'todo'].join(' ');
       const text = f.data ? T(`${f.data.rooms.length} phòng`, `${f.data.rooms.length} rooms`) : T('Chưa có sơ đồ', 'No map yet');
-      items.push(`<div class="${cls}" data-floor="${f.id}" style="left:${Math.max(8, lm[0] - 4)}px;top:${lm[1] - 10}px"><i>${f.level}</i>${esc(text)}</div>`);
+      items.push(`<div class="${cls}" data-floor="${f.id}" style="left:${Math.max(8, lm[0] - 4)}px;top:${lm[1] - 10}px"><i>${esc(f.short || f.level)}</i>${esc(text)}</div>`);
     }
     // dashed lines between matching stairs/elevators of neighbouring floors
     for (let i = 0; i + 1 < S.floors.length; i++) {
@@ -483,7 +483,7 @@ function renderChrome() {
   const btn = (key, inner, cls, label) => `<button class="${cls}" data-action="view" data-arg="${key}" aria-label="${esc(label)}">${inner}</button>`;
   el.rail.innerHTML = [btn('all', '<span class="ms">view_in_ar</span>', v === 'all' ? 'on' : '', T('Tất cả tầng (3D)', 'All floors (3D)'))]
     .concat([...S.floors].reverse().map(f => btn(f.id,
-      `${f.level}${onRoute(f.id) ? '<span class="dot"></span>' : ''}`,
+      `${esc(f.short || f.level)}${onRoute(f.id) ? '<span class="dot"></span>' : ''}`,
       [v === f.id ? 'on' : '', f.data ? '' : 'dim'].join(' '), floorName(f.id))))
     .join('');
 
@@ -670,9 +670,11 @@ function renderSearch() {
 // Accent-insensitive search over Vietnamese and English names ("phong kham" finds "PHÒNG KHÁM").
 function searchRooms(q) {
   const nq = norm(q).trim(), all = [];
-  for (const f of S.floors) if (f.data) f.data.rooms.forEach((r, i) => { if (r.name && !/^\d+$/.test(r.name)) all.push({ f, r, i }); });
-  if (!nq) return all.filter(x => !isShaft(x.r));
-  return all.filter(({ r }) => norm(r.name).includes(nq) || norm(r.name_en).includes(nq))
+  const num = r => /^\d+$/.test(r.name);  // inpatient rooms ("401") and bed numbers: only found by typing the number
+  for (const f of S.floors) if (f.data) f.data.rooms.forEach((r, i) => { if (r.name) all.push({ f, r, i }); });
+  if (!nq) return all.filter(x => !isShaft(x.r) && !num(x.r));
+  const nqNum = nq.replace(/^(phong|p\.?|room)\s*/, '');
+  return all.filter(({ r }) => num(r) ? r.name === nqNum : norm(r.name).includes(nq) || norm(r.name_en).includes(nq))
     .sort((a, b) => (norm(b.r.name).startsWith(nq) ? 1 : 0) - (norm(a.r.name).startsWith(nq) ? 1 : 0))
     .slice(0, 60);
 }

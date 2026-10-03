@@ -16,15 +16,20 @@ const FLOOR_CHANGE_SEC = 40;    // waiting for and riding an elevator / taking t
 
 const HOSPITAL = { name: 'Bệnh viện Hoàn Mỹ Thủ Đức', name_en: 'Hoan My Thu Duc Hospital' };
 
-// Bottom to top. file = null means the floor exists but has no map yet.
-const FLOORS = [
-  { id: 'tang-1', level: 1, name: 'Tầng 1', name_en: 'Floor 1', file: null },
-  { id: 'tang-2', level: 2, name: 'Tầng 2', name_en: 'Floor 2', file: 'tang-2.json' },
-  { id: 'tang-3', level: 3, name: 'Tầng 3', name_en: 'Floor 3', file: 'tang-3.json' }
-].map(f => ({
-  ...f,
-  data: f.file ? JSON.parse(fs.readFileSync(path.join(__dirname, 'data', f.file), 'utf8')) : null
-})).map(f => ({ ...f, pxPerM: f.data ? pxPerM(f.data) : null }));
+// Every data/tang-<N>.json (or tang-b<N>.json for basements) is a floor, bottom to top by level.
+// Adding a floor = dropping its registered file there (generate_map_pipeline/tools/sync_backend.py
+// writes them), no code change. Basement B<N> gets level -N; `short` is the label the UI shows.
+const DATA_DIR = path.join(__dirname, 'data');
+const FLOORS = fs.readdirSync(DATA_DIR)
+  .map(file => ({ file, m: /^tang-(b?)(\d+)\.json$/.exec(file) }))
+  .filter(({ m }) => m)
+  .map(({ file, m }) => {
+    const short = (m[1] ? 'B' : '') + m[2];
+    return { id: file.slice(0, -5), level: m[1] ? -m[2] : +m[2], short, name: `Tầng ${short}`, name_en: `Floor ${short}`,
+      data: JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8')) };
+  })
+  .sort((a, b) => a.level - b.level)
+  .map(f => ({ ...f, pxPerM: pxPerM(f.data) }));
 const scaleOf = id => FLOORS.find(f => f.id === id).pxPerM;
 
 const router = createRouter(FLOORS);
@@ -37,7 +42,7 @@ app.use((req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next(
 app.get('/api/floors', (req, res) => {
   res.json({
     hospital: HOSPITAL,
-    floors: FLOORS.map(({ id, level, name, name_en, data }) => ({ id, level, name, name_en, data }))
+    floors: FLOORS.map(({ id, level, short, name, name_en, data }) => ({ id, level, short, name, name_en, data }))
   });
 });
 
