@@ -24,6 +24,9 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Người già đi chậm, bước ngắn, dừng nhiều? | Cùng cách trên. Ngoài ra đếm bước chỉ để ước lượng. Vị trí được chốt lại mỗi khi gặp mốc |
 | La bàn điện thoại bị nhiễu trong nhà? | Hành lang bệnh viện phần lớn vuông góc. Hướng đi được làm tròn về 4 trục của hành lang. Thử thực tế: sai số khép vòng giảm từ 10,8 m còn 4,1 m |
 | Cầm điện thoại khác nhau (trong túi, cầm tay)? | Bản demo giả định cầm tay nhìn màn hình, vì người dùng đang xem chỉ đường. Ghi rõ là giới hạn |
+| La bàn chỉ hướng bắc, sơ đồ mỗi tầng xoay khác nhau, đổi thế nào? | Mỗi tầng cần số `north_deg`. Chưa đo được thì app tự hiệu chỉnh: so độ la bàn vài bước đầu với hướng đoạn đường đầu tiên trên sơ đồ |
+| Gửi vị trí liên tục có tốn pin, tốn mạng? | Tính vị trí trên điện thoại, chỉ gửi kết quả (vài chục byte) mỗi bước chân, tối đa 2 lần mỗi giây. Không gửi dữ liệu cảm biến thô |
+| Server lưu vết di chuyển của bệnh nhân? | Không. Server chỉ giữ vị trí mới nhất trong bộ nhớ để CRM xem, rời đi là xóa |
 | Sao không dùng GPS? | GPS trong nhà sai từ 13 đến 262 m trong lần thử, và không biết tầng |
 
 ## Nút "Tôi bị lạc" và CRM bác sĩ

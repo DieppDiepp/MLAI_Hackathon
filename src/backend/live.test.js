@@ -34,10 +34,11 @@ test('patient state and help request reach the doctor, doctor reply reaches the 
   assert.strictEqual((await pat.next('help')).status, null);
   await doc.next('patient');
 
-  pat.send(JSON.stringify({ type: 'state', from: { floor: 'tang-2', id: 48 }, at: { floor: 'tang-2', id: 48 }, nav: true, step: 0, steps: 3, title: 'x', pos: { floor: 'tang-2', x: 'bad' }, evil: 1 }));
+  pat.send(JSON.stringify({ type: 'state', from: { floor: 'tang-2', id: 48 }, at: { floor: 'tang-2', id: 48 }, nav: true, step: 0, steps: 3, title: 'x', pos: { floor: 'tang-2', x: 'bad' }, heading: -90, evil: 1 }));
   const s = (await doc.next('patient')).patient;
   assert.deepStrictEqual(s.state.at, { floor: 'tang-2', id: 48 });
   assert.strictEqual(s.state.pos, null);
+  assert.strictEqual(s.state.heading, 270);
   assert.strictEqual(s.state.evil, undefined);
 
   pat.send('{"type":"help"}');
