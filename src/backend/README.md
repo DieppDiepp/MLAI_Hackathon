@@ -15,12 +15,17 @@ npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.j
 | `live.js` | Kênh realtime giữa bệnh nhân và bác sĩ. Trạng thái giữ trong bộ nhớ, mất khi khởi động lại |
 | `scale.js` | Tỉ lệ mét từng tầng, theo 2 trục (`pxPerM = [sx, sy]`): lấy `scale.px_per_m` của file tầng, không có thì lấy kích thước tòa nhà đo trên Google Maps (80 x 50 m). Dùng tính số mét của đường đi, gửi cho app trong `assumptions.pxPerM` |
 | `data/` | JSON bản đồ từng tầng (`tang-<số>.json`, tầng hầm là `tang-b<số>.json`; hiện có B1, 1 đến 5, 7, 8, không có tầng 6 vì là văn phòng nội bộ), đã ghép chung hệ tọa độ, lấy tầng 2 làm chuẩn. `server.js` tự nạp mọi file `tang-<số>.json` và `tang-b<số>.json` trong thư mục này, thêm tầng không cần sửa code. Tầng hầm B<số> có `level` âm (B1 là -1). Mỗi tầng có thêm khóa `short` ("B1", "4") là tên ngắn để hiện trên nút tầng. Nguồn: các lượt `claude -p` ở `generate_map_pipeline/runs/hoanmy_thuduc/tang-*_claude/`, có thêm khóa `you_are_here` (vị trí bảng "Bạn ở đây"). Ghép và chép bằng `generate_map_pipeline/tools/sync_backend.py`. Thứ tự phòng đổi theo từng lần chạy, nên kiểm tra lại các số phòng ghi cứng (`DEFAULT_FROM`, `DEFAULT_TO` trong `src/web/app.js`, test) |
+| `rooms.js` | Đổi tên phòng từ CRM, lưu ở `data/overrides.json` |
 | `ANDROID_INTEGRATION.md` | Hướng dẫn app Android (Kotlin) nối vào backend này, đưa cho agent bên repo app |
 
 ## HTTP API
 
 - `GET /api/floors`: tên bệnh viện, danh sách tầng kèm toàn bộ dữ liệu bản đồ.
 - `GET /api/route?from=tang-2:40&to=tang-3:1&pref=any`: tìm đường. `from`, `to` là một phòng, dạng `<mã tầng>:<số thứ tự phòng>`, hoặc một điểm bất kỳ trên sơ đồ, dạng `<mã tầng>@<x>,<y>` (tọa độ pixel trên sơ đồ, ví dụ `tang-2@700,260`). Với điểm, đường đi bắt đầu hoặc kết thúc đúng tại điểm đó. `pref` là `any`, `elevator` hoặc `stair`.
+- `PUT /api/rooms/<mã tầng>/<số thứ tự phòng>/name`, body `{"name":"Phòng siêu âm","name_en":"Ultrasound"}`: đổi tên phòng (dùng khi bệnh viện đổi tên hoặc đổi chức năng phòng). `name` bắt buộc, `name_en` bỏ trống thì phòng không có tên tiếng Anh. Mỗi tên tối đa 120 ký tự. Trả về `{"room": ...}` là phòng sau khi sửa. Lỗi: 400 `name-required`, 404 `not-found`. Không cần đăng nhập (bản demo, xem D39).
+- `DELETE /api/rooms/<mã tầng>/<số thứ tự phòng>/name`: trả phòng về tên gốc trong file tầng.
+
+Tên đã sửa không ghi vào `data/tang-*.json`, vì pipeline (`sync_backend.py`) ghi đè các file này và mỗi lần deploy chạy `git reset --hard`. Tên đã sửa nằm ở `data/overrides.json` (không commit, chỉ có trên server, deploy không xóa). Server ghép file này lên dữ liệu tầng lúc khởi động. Mỗi tên đã sửa nhớ tên gốc lúc sửa (`was`). Nếu pipeline sinh lại tầng làm số thứ tự phòng đổi, tên gốc không còn khớp thì server bỏ qua tên đã sửa đó và ghi cảnh báo vào log, không gán nhầm sang phòng khác. Code: `rooms.js`, test: `rooms.test.js`.
 
 ## WebSocket `/live`
 
