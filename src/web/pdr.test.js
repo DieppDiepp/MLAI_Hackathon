@@ -1,0 +1,93 @@
+// Run: node src/web/pdr.test.js. Plain asserts over pdr.js, same cases as the Android app.
+// mpp = 0.065 so one 0.65 m step = 10 plan px.
+'use strict';
+const assert = require('node:assert');
+const PDR = require('./pdr.js');
+
+const STEP = 0.65, mpp = 0.065;
+const near = (p, x, y, tol = 0.01) => assert.ok(Math.abs(p[0] - x) <= tol && Math.abs(p[1] - y) <= tol, `got ${p}, want ${x},${y}`);
+const plan = (...segs) => ({
+  segments: segs.map((pts, i) => ({ floor: 'f' + i, pts })),
+  transfer: segs.length > 1 ? { kind: 'elevator' } : null,
+  assumptions: { metersPerPx: mpp }
+});
+const walk = (t, n, heading) => { for (let i = 0; i < n; i++) t.onWalked(STEP, heading); return t.state(); };
+const L = [[0, 0], [100, 0], [100, 100]];
+const open = () => true;
+
+// along the line without a heading
+let t = PDR.tracker(plan(L), open);
+near(walk(t, 15, null).pos, 100, 50);
+let s = walk(t, 20, null);
+near(s.pos, 100, 100); assert.ok(s.arrived);
+
+// waits at the corner until the user turns
+t = PDR.tracker(plan(L), open);
+near(walk(t, 15, 90).pos, 100, 0);
+near(walk(t, 1, 180).pos, 100, 10);
+
+// early turn within SNAP_M snaps to the corner
+t = PDR.tracker(plan(L), open);
+near(walk(t, 5, 95).pos, 50, 0);
+near(walk(t, 1, 178).pos, 100, 10);
+
+// a turn far from the corner does not snap
+t = PDR.tracker(plan([[0, 0], [300, 0], [300, 100]]), open);
+walk(t, 1, 90);
+near(walk(t, 1, 180).pos, 20, 0);
+near(walk(t, 1, 0).pos, 30, 0);
+
+// turning away for OFF_ROUTE_M leaves the route, replayed from where the turn began
+t = PDR.tracker(plan([[0, 0], [300, 0]]), open);
+walk(t, 2, 90);
+s = walk(t, 7, 180);
+assert.ok(s.offRoute); near(s.pos, 20, 70);
+near(walk(t, 1, 180).pos, 20, 80);
+
+// free walking stays in corridors and slides along walls
+t = PDR.tracker(plan([[0, 0], [300, 0]]), (f, p) => p[1] < 50);
+walk(t, 2, 90);
+s = walk(t, 12, 225);
+assert.ok(s.offRoute && s.pos[1] < 50 && s.pos[0] < 20, `got ${s.pos}`);
+
+// walking straight past a corner for OVERSHOOT_M leaves the route
+t = PDR.tracker(plan(L), open);
+s = walk(t, 26, 90);
+assert.ok(s.offRoute && s.pos[0] > 150, `got ${s.pos}`);
+
+// transfer: walk seg 0, stand at the shaft, then walk seg 1 from its start
+t = PDR.tracker(plan([[0, 0], [100, 0]], [[0, 0], [0, 100]]), open);
+near(walk(t, 10, 90).pos, 100, 0);
+t.goToStep(1);
+s = walk(t, 5, 90);
+near(s.pos, 100, 0); assert.strictEqual(s.floor, 'f0');
+t.goToStep(2);
+near(t.state().pos, 0, 0);
+s = walk(t, 1, 180);
+near(s.pos, 0, 10); assert.strictEqual(s.floor, 'f1');
+
+// heading fusion
+const hf = PDR.headingFusion(30);
+assert.strictEqual(hf.update(100, 10), 70);
+assert.ok(Math.abs(hf.update(100, 40) - 98.5) < 1e-9);
+let h;
+for (let i = 0; i < 200; i++) h = hf.update(130, 40);
+assert.ok(Math.abs(h - 100) < 0.01, `got ${h}`);
+
+// step detector at 50 Hz
+const count = f => {
+  const d = PDR.stepDetector(0.45), lens = [];
+  for (let i = 0; i <= 250; i++) { const t = i / 50; lens.push(...d.onSample(t, 0, 0, 9.81 + f(t))); }
+  return lens;
+};
+const lens = count(t => 3 * Math.sin(2 * Math.PI * 2 * t));
+assert.ok(lens.length >= 8 && lens.length <= 10, `steps ${lens.length}`);
+assert.ok(lens.every(l => l >= 0.5 && l <= 0.85), `lengths ${lens}`);
+assert.strictEqual(count(t => 6 * Math.exp(-((t - 2) ** 2) / 0.005)).length, 0);
+assert.strictEqual(count(t => 0.1 * Math.sin(2 * Math.PI * 7 * t)).length, 0);
+
+// azimuth: flat phone, top edge to north / west
+assert.ok(Math.abs(PDR.azimuth(0, 0, 0)) < 1e-9);
+assert.ok(Math.abs(PDR.azimuth(90, 0, 0) - 270) < 1e-9);
+
+console.log('pdr ok');

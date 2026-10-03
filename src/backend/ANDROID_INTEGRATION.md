@@ -16,7 +16,7 @@ Tài liệu này dành cho agent làm app Android. Mọi thứ cần biết đ�
 
 ## 2. Tính năng: app phải có đủ như web
 
-**Quy tắc: web và app có cùng bộ tính năng.** Mọi tính năng web đang có, app phải có, hành vi giống nhau. Ngoại lệ duy nhất: app có thêm định vị bằng cảm biến (mục 7), vì web chạy trên máy tính không có cảm biến. Sau này team thêm tính năng cho bên nào thì phải thêm cho bên kia.
+**Quy tắc: web và app có cùng bộ tính năng.** Mọi tính năng web đang có, app phải có, hành vi giống nhau. Định vị bằng cảm biến (mục 7) nay cả hai bên đều có, cùng thuật toán và hằng số (bản web: `src/web/pdr.js`). Ngoại lệ duy nhất: app có gợi ý đổi tầng bằng khí áp kế, web không có vì trình duyệt không đọc được khí áp kế. Sau này team thêm tính năng cho bên nào thì phải thêm cho bên kia.
 
 Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem và bấm thử từng tính năng dưới đây. Dùng bảng này làm checklist, làm xong tick từng dòng.
 

@@ -28,12 +28,14 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Gửi vị trí liên tục có tốn pin, tốn mạng? | Tính vị trí trên điện thoại, chỉ gửi kết quả (vài chục byte) mỗi bước chân, tối đa 2 lần mỗi giây. Không gửi dữ liệu cảm biến thô |
 | Server lưu vết di chuyển của bệnh nhân? | Không. Server chỉ giữ vị trí mới nhất trong bộ nhớ để CRM xem, rời đi là xóa |
 | Sao không dùng GPS? | GPS trong nhà sai từ 13 đến 262 m trong lần thử, và không biết tầng |
+| Bản web có định vị được không, hay chỉ app? | Có. Mở web trên điện thoại, bấm "Bắt đầu chỉ đường": web đọc cảm biến qua API `devicemotion`, `deviceorientation` của trình duyệt, cùng cách tính và cùng hằng số với app (`src/web/pdr.js`). iPhone hỏi quyền một lần. Không có khí áp kế nên web không gợi ý đổi tầng, người dùng bấm "Bước tiếp theo" |
+| Người dùng rẽ nhầm hay đi gặp người thân thì sao? | Chấm rời đường xanh, đi tự do trong hành lang (không xuyên vào phòng). App tự tìm đường mới từ chỗ chấm và vẫn chỉ đường tiếp. Chấm lệch thì người dùng chạm vào chỗ mình đứng để chỉnh |
 
 ## Nút "Tôi bị lạc" và CRM bác sĩ
 
 | Câu hỏi | Trả lời |
 |---|---|
-| Bác sĩ thấy bệnh nhân ở đâu khi chưa có định vị? | Bản demo báo vị trí theo mốc: phòng xuất phát, rồi thang máy hoặc thang bộ khi người dùng bấm sang bước tiếp. Ghi rõ là ước lượng. Khi có định vị bằng bước chân thì gửi tọa độ thật qua cùng kênh |
+| Bác sĩ thấy bệnh nhân ở đâu? | Đúng chỗ chấm xanh trên máy bệnh nhân (`pos`): đang chỉ đường thì là vị trí tính từ bước chân, chưa chỉ đường thì là điểm xuất phát. Ghi rõ là ước lượng. Máy không có cảm biến thì chấm đứng ở điểm đầu tuyến |
 | Theo dõi vị trí có xâm phạm riêng tư không? | Không thu tên, số điện thoại. Mỗi phiên là một mã ngẫu nhiên, mất khi đóng tab. Server không lưu xuống đĩa. Bản thật cần hỏi đồng ý trước khi gửi vị trí và cần đăng nhập cho trang CRM |
 | Mất mạng đúng lúc bấm "Tôi bị lạc"? | App tự kết nối lại sau 2 giây và gửi lại yêu cầu. Yêu cầu đang mở được server giữ lại kể cả khi bệnh nhân mất kết nối |
 | Nhiều bác sĩ cùng nhận một yêu cầu? | Người bấm "Tôi đang tới" đầu tiên chuyển yêu cầu sang trạng thái đang xử lý. Mọi bác sĩ thấy ngay trạng thái mới |
