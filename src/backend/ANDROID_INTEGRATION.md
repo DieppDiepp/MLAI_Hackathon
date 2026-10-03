@@ -1,50 +1,115 @@
 # Tích hợp app Android (Kotlin) với backend Lối Khám
 
-File này để đưa cho agent đang làm app Android. Mục tiêu: app Kotlin hiện tự tìm đường và tự cập nhật vị trí người dùng khi đi. Giờ app cần nối vào backend dùng chung, giống bản web (`src/web/`).
+Tài liệu này dành cho agent làm app Android. Mọi thứ cần biết đều nằm trong file này. Không cần đọc repo nào khác.
 
-Đọc thêm: `src/backend/README.md` (mô tả gốc của API), `src/web/app.js` (client web, làm mẫu để bắt chước).
+## 1. Tình hình
 
-## 1. Bức tranh chung
-
-```
-Web (src/web)  ─┐
-                ├──>  Backend (Node, src/backend)  <──  CRM bác sĩ (src/web/crm.html)
-App Android   ──┘
-```
-
-- Web và app đều là client của **cùng một backend**. Không làm backend riêng cho app.
+- App Kotlin hiện đã có: tìm đường, và cập nhật vị trí người dùng khi người dùng đi, bằng cảm biến điện thoại (đếm bước, la bàn).
+- App chưa nối với backend. Việc cần làm: nối app vào backend dùng chung.
+- Backend đang chạy tại **https://45-128-222-24.sslip.io**. Bản web của dự án cũng dùng backend này.
 - Backend có 3 thứ:
   1. `GET /api/floors`: dữ liệu bản đồ mọi tầng.
-  2. `GET /api/route`: tìm đường (kể cả khác tầng).
-  3. WebSocket `/live`: gửi vị trí, trạng thái chỉ đường của bệnh nhân lên CRM, và nút "Tôi bị lạc".
-- Không có đăng nhập. Không cần token.
+  2. `GET /api/route`: tìm đường, kể cả khác tầng.
+  3. WebSocket `/live`: gửi vị trí, hướng đi và trạng thái chỉ đường của người dùng lên trang CRM của bác sĩ. Kèm nút "Tôi bị lạc".
+- Không có đăng nhập, không cần token.
+- Không sửa được backend từ phía app. Cần đổi API thì báo lại cho team backend.
 
-## 2. Địa chỉ
+## 2. Tính năng: app phải có đủ như web
 
-| Môi trường | HTTP | WebSocket |
+**Quy tắc: web và app có cùng bộ tính năng.** Mọi tính năng web đang có, app phải có, hành vi giống nhau. Ngoại lệ duy nhất: app có thêm định vị bằng cảm biến (mục 7), vì web chạy trên máy tính không có cảm biến. Sau này team thêm tính năng cho bên nào thì phải thêm cho bên kia.
+
+Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem và bấm thử từng tính năng dưới đây. Dùng bảng này làm checklist, làm xong tick từng dòng.
+
+### Bản đồ
+
+| # | Tính năng | Hành vi trên web |
 |---|---|---|
-| Server thật (VPS) | `https://45-128-222-24.sslip.io` | `wss://45-128-222-24.sslip.io/live` |
-| Chạy local (`npm start` trong `src/backend`) | `http://<IP máy chạy BE>:3000` | `ws://<IP máy chạy BE>:3000/live` |
+| B1 | Xem tất cả tầng | Các tầng xếp chồng kiểu 3D. Kéo để xoay, chụm hai ngón hoặc lăn chuột để phóng to. Chạm một tầng để mở tầng đó |
+| B2 | Xem một tầng | Sơ đồ 2D của tầng. Kéo để di chuyển, chụm hai ngón để phóng to. Trên điện thoại dọc, sơ đồ xoay 90 độ cho vừa màn hình |
+| B3 | Thanh chọn tầng | Cột nút bên phải: một nút "tất cả tầng (3D)" và một nút cho mỗi tầng, tầng cao ở trên. Tầng nằm trên đường đi có chấm đánh dấu. Tầng chưa có bản đồ thì nút mờ |
+| B4 | Nhãn tầng đang xem | Tên tầng và dòng phụ, ví dụ "82 phòng · chạm phòng để xem". Đang dẫn đường khác tầng thì ghi "Đổi tầng tại `<tên thang>`" |
+| B5 | Tầng chưa có bản đồ | Hiện thẻ "`<Tầng>` chưa có sơ đồ", nút "Xem tất cả tầng" |
+| B6 | Nút căn giữa | Đưa bản đồ về khung vừa màn hình |
+| B7 | Vẽ đường đi | Vẽ `pts` trên từng tầng. Có chấm ở điểm đi và ghim ở điểm đến. Điểm đổi tầng có ghim ở ô thang |
 
-- Để địa chỉ ở **một chỗ** trong app (ví dụ `BuildConfig.API_BASE` hoặc một hằng số). WebSocket base = API base, đổi `http` thành `ws`. Giống `src/web/config.js`.
-- Máy ảo Android gọi máy tính chạy BE qua `10.0.2.2`, không phải `localhost`.
-- Gọi `http://` (không phải https) khi chạy local thì cần bật cleartext trong `network_security_config.xml`. Server thật dùng https nên không cần.
-- Thêm quyền `android.permission.INTERNET` vào `AndroidManifest.xml`.
+### Chọn điểm
 
-## 3. Thư viện gợi ý
+| # | Tính năng | Hành vi trên web |
+|---|---|---|
+| C1 | Chạm một phòng | Mở thẻ phòng: tên, tên tiếng Anh, tầng, nhãn "Nối các tầng" nếu là thang. Hai nút "Đến đây" và "Đi từ đây" |
+| C2 | Chạm hành lang (chỗ không phải phòng) | Ghim điểm `{floor, x, y}`. Thẻ "Vị trí đã chọn", ghi "Gần `<phòng gần nhất>`". Hai nút "Tôi đang ở đây" và "Đến đây". Chạm ngoài `frame` thì đóng thẻ |
+| C3 | Tìm kiếm | Ô "Bạn muốn đến đâu?" (chọn điểm đến) hoặc "Bạn đang ở đâu?" (chọn điểm đi). Tìm không dấu trên cả tên tiếng Việt và tiếng Anh: gõ "phong kham" ra "PHÒNG KHÁM". Tên bắt đầu bằng từ khóa xếp lên trước. Tối đa 60 kết quả. Ô trống thì hiện mọi phòng (trừ ô thang). Mỗi dòng: biểu tượng, tên, tên phụ, tầng. Bấm Enter thì chọn kết quả đầu |
+| C4 | Nút tìm nhanh | 5 nút dưới ô tìm: Thang máy (`thang may`), Vệ sinh (`ve sinh`), Khám (`kham`), Quầy (`quay`), Cách ly (`cach ly`). Bấm thì điền từ khóa vào ô tìm |
+| C5 | Điểm đi mặc định | Người dùng chọn điểm đến mà chưa có điểm đi thì điểm đi là Quầy đăng ký khám, `tang-2:48`. Chọn điểm đến trùng điểm đi mặc định thì mở ô tìm điểm đi |
 
-Chỉ cần OkHttp (có sẵn WebSocket) và một thư viện JSON. Không cần Retrofit.
+### Đường đi
+
+| # | Tính năng | Hành vi trên web |
+|---|---|---|
+| D1 | Thẻ lộ trình | Ô "Từ" và "Đến" kèm tên tầng, bấm vào ô thì mở tìm kiếm cho ô đó. Nút đổi chiều (hoán đổi điểm đi, điểm đến). Nút đóng (bỏ điểm đến) |
+| D2 | Chọn loại thang | 3 nút: "Nhanh nhất" (`any`), "Chỉ thang máy" (`elevator`), "Chỉ thang bộ" (`stair`). Đổi thì tìm đường lại |
+| D3 | Tóm tắt | "`<minutes>` phút", "`<meters>` m · qua `<tên thang>`" hoặc "cùng tầng". Đang tìm thì hiện "Đang tìm đường…" |
+| D4 | Danh sách bước | Các bước như mục 6. Bấm một bước thì bản đồ chuyển tới tầng của bước đó |
+| D5 | Báo lỗi | `no-shaft`: "Không có `<thang>` nối `<tầng>` với `<tầng>`. Thử chọn "Nhanh nhất"." `no-path`: "Không tìm được đường đi giữa hai điểm này." Mất mạng: "Không kết nối được máy chủ." |
+
+### Dẫn đường từng bước
+
+| # | Tính năng | Hành vi trên web |
+|---|---|---|
+| N1 | Bắt đầu | Nút "Bắt đầu chỉ đường". Vào bước 1, bản đồ chuyển tới tầng của bước đó |
+| N2 | Màn hình bước | Biểu tượng và tiêu đề bước, "Bước i/n", "Còn ~x phút", thanh tiến độ |
+| N3 | Chuyển bước | Nút lùi, nút "Bước tiếp theo". Bước cuối thì nút là "Đã đến nơi", bấm là thoát dẫn đường. Nút "Thoát" |
+| N4 | Đổi điểm khi đang dẫn đường | Có link "Đổi" cạnh điểm đi, điểm đến. Đổi xong thì tìm đường lại và tự vào lại chế độ dẫn đường |
+
+App thêm: vị trí người dùng tự di chuyển trên bản đồ theo cảm biến (mục 7). Tới mốc thì có thể tự sang bước tiếp, nhưng vẫn giữ nút bấm tay.
+
+### Hỗ trợ và realtime
+
+| # | Tính năng | Hành vi trên web |
+|---|---|---|
+| H1 | Gửi trạng thái lên CRM | Từ lúc người dùng chọn điểm đầu tiên, gửi `state` mỗi khi có thay đổi (mục 8) |
+| H2 | Nút "Tôi bị lạc" | Hiện khi đã có điểm đi. Bấm thì gửi `help`. Các dòng trạng thái: "Đang gửi yêu cầu hỗ trợ…", "Đã gửi yêu cầu. Nhân viên sẽ tới chỗ bạn.", "Nhân viên đang tới hỗ trợ bạn.", "Yêu cầu hỗ trợ đã xong." Đang có yêu cầu thì ẩn nút, xong thì hiện lại |
+
+### Chung
+
+| # | Tính năng | Hành vi trên web |
+|---|---|---|
+| G1 | Hai ngôn ngữ | Nút VI/EN đổi toàn bộ chữ, cả tên phòng (`name` hoặc `name_en`), tên tầng, tên bệnh viện, các bước |
+| G2 | Tên phòng | Đổi chữ in hoa sang viết hoa chữ đầu câu: "PHÒNG KHÁM NỘI" thành "Phòng khám nội". Từ ngắn không có nguyên âm (ví dụ "CT") giữ nguyên. Thang máy thêm mã ngắn từ `link`: `elevator-EF` thành "Thang máy EF". Phòng không tên thì ghi "Không tên". Tên phụ là tên ở ngôn ngữ còn lại (thang thì không có tên phụ) |
+| G3 | Tên bệnh viện | Hiện ở đầu màn hình, lấy từ `hospital` |
+| G4 | Lỗi tải bản đồ | "Không tải được dữ liệu bản đồ: `<lỗi>`" |
+| G5 | Phím quay lại | Android: nút Back đóng lần lượt: tìm kiếm, rồi dẫn đường, rồi thẻ phòng, rồi về xem tất cả tầng. Web làm việc này bằng phím Esc |
+
+## 3. Địa chỉ
+
+```kotlin
+const val API_BASE = "https://45-128-222-24.sslip.io"
+const val WS_BASE = "wss://45-128-222-24.sslip.io"
+```
+
+| Dùng cho | URL |
+|---|---|
+| Dữ liệu bản đồ | `https://45-128-222-24.sslip.io/api/floors` |
+| Tìm đường | `https://45-128-222-24.sslip.io/api/route?from=tang-2:48&to=tang-3:4&pref=any` |
+| Realtime | `wss://45-128-222-24.sslip.io/live?role=patient&id=<mã phiên>` |
+| Trang CRM bác sĩ (để kiểm tra) | https://45-128-222-24.sslip.io/crm.html |
+| Bản web cho bệnh nhân (để so sánh) | https://45-128-222-24.sslip.io |
+
+- Để địa chỉ ở **một chỗ** trong app (hằng số hoặc `BuildConfig`), sau này đổi server chỉ sửa một chỗ.
+- Thêm quyền `android.permission.INTERNET` vào `AndroidManifest.xml`. Server dùng https nên không cần cấu hình cleartext.
+- Mở thử 2 URL HTTP ở trên bằng trình duyệt để xem dữ liệu thật.
+
+## 4. Thư viện
+
+Chỉ cần OkHttp (có sẵn WebSocket) và một thư viện JSON. App đã có thư viện nào (Retrofit, Ktor, Moshi, Gson, kotlinx.serialization) thì dùng tiếp, không thêm mới.
 
 ```kotlin
 implementation("com.squareup.okhttp3:okhttp:4.12.0")
-implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3") // hoặc Moshi/Gson, dùng cái app đã có
 ```
 
-Nếu app đã dùng Retrofit hoặc Ktor thì dùng tiếp, không thêm thư viện mới.
+## 5. Dữ liệu bản đồ: `GET /api/floors`
 
-## 4. Dữ liệu bản đồ: `GET /api/floors`
-
-Gọi một lần khi mở app. Thay cho file JSON bản đồ đang nhúng trong app (nếu có).
+Gọi một lần khi mở app. Dùng dữ liệu này để vẽ bản đồ, thay cho file bản đồ đang nhúng trong app (nếu có).
 
 ```json
 {
@@ -52,29 +117,42 @@ Gọi một lần khi mở app. Thay cho file JSON bản đồ đang nhúng tron
   "floors": [
     { "id": "tang-1", "level": 1, "name": "Tầng 1", "name_en": "Floor 1", "data": null },
     { "id": "tang-2", "level": 2, "name": "Tầng 2", "name_en": "Floor 2",
-      "data": { "width": 1795, "height": 734, "rooms": [ ... ], "labels": [...], "walkways": [...] } }
+      "data": {
+        "floor_id": "tang-2", "width": 1795, "height": 734,
+        "rooms": [
+          { "id": 3, "name": "THANG BỘ 2", "name_en": "STAIRCASE 2", "kind": "stair", "link": "stair-2",
+            "color": "#e89a3c", "text_color": "#222222",
+            "polygon": [[562,123],[646,123],[646,161],[562,161]] },
+          { "id": 48, "name": "QUẦY ĐĂNG KÝ KHÁM", "name_en": "RECEPTION",
+            "color": "#e8c3cf", "text_color": "#222222",
+            "polygon": [[1570,296],[1670,296],[1670,325],[1570,325]] }
+        ],
+        "labels": [
+          { "name": "SẢNH THÂN NHÂN THEO DÕI CA MỔ", "name_en": "OPERATING THEATRE WAITING ROOM",
+            "at": [748,327], "w": 124, "h": 70 }
+        ]
+      }
+    }
   ]
 }
 ```
 
 - `data = null`: tầng có trong tòa nhà nhưng chưa có bản đồ. Vẫn hiện tên tầng, không vẽ, không cho chọn phòng.
-- Tọa độ mọi thứ là **pixel trên ảnh sơ đồ** của tầng đó. Gốc (0,0) ở góc trên trái, `x` sang phải, `y` xuống dưới. Khung là `width` x `height`.
-- Mỗi phòng trong `rooms`:
-  ```json
-  { "id": 48, "name": "QUẦY ĐĂNG KÝ KHÁM", "name_en": "RECEPTION", "color": "#e8c3cf",
-    "text_color": "#222222", "polygon": [[1570,296],[1670,296],[1670,325],[1570,325]] }
-  ```
-  - **Mã phòng = vị trí của phòng trong mảng `rooms`** (index). Dùng index này khi gọi API.
-  - Phòng có `link` và `kind` (`"elevator"` hoặc `"stair"`) là ô thang. Cùng `link` ở các tầng = cùng một thang.
-  - Phòng có `name` rỗng hoặc chỉ là số thì không hiện trong ô tìm kiếm (web đang lọc như vậy).
-- Tỉ lệ thật: tạm tính `1 px ≈ 0.08 m`. Số này trả về trong `assumptions` của `/api/route`. App dùng số đó, không tự đặt số riêng.
+- **Tọa độ** của mọi thứ là pixel trên sơ đồ tầng đó. Gốc (0,0) ở góc trên trái, `x` tăng sang phải, `y` tăng xuống dưới. Khung sơ đồ rộng `width`, cao `height`.
+- **Mã phòng là vị trí của phòng trong mảng `rooms`** (index, đếm từ 0). Hiện field `id` trùng với index. Khi gọi API, dùng index.
+- Phòng có `kind` (`"elevator"` hoặc `"stair"`) và `link` là ô thang. Cùng `link` ở hai tầng là cùng một thang.
+- `labels`: chữ đặt trên sơ đồ, không phải phòng. `at` là tâm chữ, `w`, `h` là khung chữ.
+- `frame`: `[x1, y1, x2, y2]`, khung vùng có sơ đồ. Chạm ngoài khung này thì không ghim điểm.
+- Các field khác (`registration`, `walkways`...) app bỏ qua.
+- Ô tìm kiếm chỉ hiện phòng có `name` không rỗng và không phải chỉ toàn chữ số.
+- Hiện có tầng 2 và tầng 3. Không viết cứng số tầng trong app, đọc từ `floors`.
 
-## 5. Tìm đường: `GET /api/route`
+## 6. Tìm đường: `GET /api/route`
 
-**Chuyển sang dùng API này thay cho thuật toán tìm đường trong app.** Lý do: web và app phải ra cùng một đường, CRM mới khớp với cái bệnh nhân đang thấy. Code tìm đường cũ trong app có thể giữ lại làm dự phòng khi mất mạng, nhưng không bắt buộc.
+**Chuyển sang dùng API này thay cho code tìm đường trong app.** Lý do: web và app phải ra cùng một đường, để trang CRM khớp với cái bệnh nhân đang thấy. Code tìm đường cũ có thể giữ làm dự phòng khi mất mạng, không bắt buộc.
 
 ```
-GET /api/route?from=<điểm>&to=<điểm>&pref=any|elevator|stair
+GET https://45-128-222-24.sslip.io/api/route?from=<điểm>&to=<điểm>&pref=any
 ```
 
 Một **điểm** có 2 dạng:
@@ -82,52 +160,113 @@ Một **điểm** có 2 dạng:
 | Dạng | Ví dụ | Khi nào |
 |---|---|---|
 | `<mã tầng>:<mã phòng>` | `tang-2:48` | Người dùng chọn một phòng |
-| `<mã tầng>@<x>,<y>` | `tang-2@700,260` | Người dùng ghim một chỗ trên sơ đồ, hoặc vị trí hiện tại của người dùng |
+| `<mã tầng>@<x>,<y>` | `tang-2@700,260` | Người dùng ghim một chỗ trên sơ đồ, hoặc dùng vị trí hiện tại của người dùng |
 
-Nhớ URL-encode tham số (`HttpUrl.Builder().addQueryParameter(...)` làm sẵn).
+`pref`: `any` (mặc định), `elevator` (chỉ đi thang máy), `stair` (chỉ đi thang bộ).
 
-Kết quả thành công:
+Dùng `HttpUrl.Builder().addQueryParameter(...)` để mã hóa tham số.
+
+Kết quả thật khi gọi `from=tang-2:48&to=tang-3:4`:
 
 ```json
 {
   "from": { "floor": "tang-2", "id": 48 },
-  "to":   { "floor": "tang-3", "id": 4 },
+  "to": { "floor": "tang-3", "id": 4 },
   "pref": "any",
-  "meters": 85,
+  "meters": 87,
   "minutes": 2,
   "segments": [
-    { "floor": "tang-2", "meters": 40, "pts": [[1620.0, 310.5], [1500.0, 310.5], ...] },
-    { "floor": "tang-3", "meters": 45, "pts": [[...], ...] }
+    { "floor": "tang-2", "meters": 27, "pts": [[1558,298],[1430,278],[1222,278]] },
+    { "floor": "tang-3", "meters": 60, "pts": [[1138,274],[386,242]] }
   ],
-  "transfer": { "link": "TM1", "kind": "elevator",
-                "a": { "floor": "tang-2", "id": 12 }, "b": { "floor": "tang-3", "id": 9 } },
+  "transfer": { "link": "stair-1", "kind": "stair",
+                "a": { "floor": "tang-2", "id": 44 }, "b": { "floor": "tang-3", "id": 23 } },
   "assumptions": { "metersPerPx": 0.08, "walkSpeedMps": 1.1, "floorChangeSec": 40 },
-  "computeMs": 12
+  "computeMs": 188
 }
 ```
 
-- `segments`: 1 đoạn nếu cùng tầng, 2 đoạn nếu khác tầng. `pts` là đường gấp khúc, pixel trên sơ đồ tầng đó. Vẽ thẳng các điểm này.
-- `transfer`: `null` nếu cùng tầng. Khác tầng thì cho biết đi thang nào (`kind`), ô thang ở tầng đi (`a`) và tầng đến (`b`).
-- Chia bước chỉ đường giống web (`buildSteps` trong `src/web/app.js`): cùng tầng thì 1 bước, khác tầng thì 3 bước (đi tới thang, đổi tầng, đi tới đích).
+- `segments`: 1 đoạn nếu cùng tầng, 2 đoạn nếu khác tầng. `pts` là đường gấp khúc, pixel trên sơ đồ tầng đó. Vẽ nối các điểm.
+- `transfer`: `null` nếu cùng tầng. Khác tầng thì cho biết loại thang (`kind`), ô thang ở tầng đi (`a`) và ở tầng đến (`b`).
+- `meters`, `minutes`: tổng quãng đường và thời gian. Hiện thẳng, không tự tính lại.
+- `assumptions`: tỉ lệ và tốc độ server đang dùng. `metersPerPx = 0.08` nghĩa là 1 pixel khoảng 0,08 m. App dùng đúng các số này khi đổi pixel sang mét.
 
-Lỗi:
+### Các bước chỉ đường
+
+Chia bước giống bản web:
+
+- **Cùng tầng** (`transfer == null`): 1 bước. Tiêu đề "Đi tới `<tên phòng đích>`", phụ đề "`<tên tầng>` · `<segments[0].meters>` m".
+- **Khác tầng**: 3 bước.
+  1. "Đi tới `<tên ô thang a>`", phụ đề "`<tầng đi>` · `<segments[0].meters>` m".
+  2. "Lên `<tầng đến>`" hoặc "Xuống `<tầng đến>`" (so `level` của 2 tầng), phụ đề "Bằng `<tên ô thang a>`".
+  3. "Đi tới `<tên phòng đích>`", phụ đề "`<tầng đến>` · `<segments[1].meters>` m".
+
+Tên ô thang lấy từ `rooms[transfer.a.id].name` của tầng `transfer.a.floor`. Phòng đích là một chỗ ghim thì gọi là "Gần `<phòng gần nhất>`" (cách tìm phòng gần nhất ở mục 8).
+
+Thời gian còn lại khi đang ở bước `i`:
+
+```
+giây = (tổng meters các bước từ i trở đi) / walkSpeedMps + (số bước đổi tầng còn lại) * floorChangeSec
+phút = max(1, làm tròn lên(giây / 60))
+```
+
+### Lỗi
 
 | Trả về | Ý nghĩa | App làm gì |
 |---|---|---|
-| HTTP 400 `{"error":"bad-request", ...}` | Sai dạng `from`/`to`, phòng không tồn tại, điểm nằm ngoài sơ đồ | Lỗi code, log ra |
+| HTTP 400 `{"error":"bad-request","message":...}` | Sai dạng `from`/`to`, phòng không tồn tại, hoặc điểm nằm ngoài sơ đồ | Lỗi code, ghi log |
 | HTTP 200 `{"error":"no-path"}` | Không có đường đi | Báo "Không tìm được đường" |
-| HTTP 200 `{"error":"no-shaft"}` | Khác tầng nhưng không có thang nối (hoặc không có loại thang đã chọn) | Báo, gợi ý đổi `pref` sang `any` |
+| HTTP 200 `{"error":"no-shaft"}` | Khác tầng nhưng không có thang nối, hoặc không có loại thang đã chọn | Báo, gợi ý đổi `pref` về `any` |
 | Lỗi mạng | | Báo mất kết nối, cho thử lại |
 
-**Luôn kiểm tra field `error` trước**, vì `no-path` và `no-shaft` trả về HTTP 200.
+**Luôn kiểm tra field `error` trước.** `no-path` và `no-shaft` trả về HTTP 200.
 
-### Khi người dùng đi lệch đường
+Người dùng đổi điểm đi hoặc điểm đến liên tục thì chỉ dùng kết quả của lần gọi mới nhất, bỏ các kết quả về muộn.
 
-App đang tự cập nhật vị trí khi người dùng di chuyển. Nếu vị trí lệch khỏi đường quá xa (ví dụ hơn 5 m, tức khoảng 60 px), gọi lại `/api/route` với `from = <tầng>@<x>,<y>` là vị trí hiện tại. Không gọi lại mỗi lần vị trí đổi. Chỉ gọi khi lệch, và chờ ít nhất vài giây giữa hai lần gọi.
+## 7. Vị trí realtime từ cảm biến
 
-## 6. Realtime với CRM: WebSocket `/live`
+### Vì sao
 
-Cái này để bác sĩ (trang `crm.html`) thấy bệnh nhân đang ở đâu và nhận yêu cầu "Tôi bị lạc".
+GPS trong nhà sai từ 13 đến 262 m (team đã đo thực tế), và không biết đang ở tầng nào. Một tầng bệnh viện chỉ rộng vài chục mét, nên GPS không dùng được. App dùng **PDR** (Pedestrian Dead Reckoning, suy vị trí từ bước chân): biết điểm xuất phát, đếm bước bằng cảm biến, lấy hướng bằng la bàn, cộng dồn ra vị trí hiện tại.
+
+Vị trí này phải gửi lên backend **realtime**. Khi bệnh nhân bấm "Tôi bị lạc", bác sĩ nhìn trang CRM biết ngay bệnh nhân đang ở đâu, đang đi hướng nào.
+
+### Ai làm gì
+
+| Phía | Việc |
+|---|---|
+| App | Đọc cảm biến, đếm bước, tính hướng, cộng dồn ra vị trí (`pos`) và hướng (`heading`) theo pixel sơ đồ. Gửi lên qua WebSocket (mục 8) |
+| Backend | Không tính gì. Nhận `pos`, `heading` rồi chuyển cho trang CRM. Chỉ giữ giá trị mới nhất, không lưu lịch sử |
+| Trang CRM | Chấm bệnh nhân tại `pos` |
+
+PDR chạy hết trên điện thoại. Lý do: màn hình người dùng phản hồi ngay, mất mạng vẫn dẫn đường được, server không phải nhận dữ liệu cảm biến thô (hàng chục mẫu mỗi giây). **Không gửi dữ liệu cảm biến thô lên backend.**
+
+### Cách tính trên app
+
+App đã có phần đếm bước và hướng. Nối phần đó với bản đồ và đường đi như sau:
+
+1. **Điểm xuất phát:** điểm đầu của đường đi, `segments[0].pts[0]`.
+2. **Mỗi bước chân** (cảm biến `Sensor.TYPE_STEP_DETECTOR`, hoặc cách đếm app đang có), dịch vị trí đi một bước theo `heading`:
+   ```kotlin
+   // heading in plan degrees: 0 = up, 90 = right, clockwise. Plan y grows downward.
+   val px = stepLengthM / metersPerPx
+   x += px * sin(Math.toRadians(heading))
+   y -= px * cos(Math.toRadians(heading))
+   ```
+3. **Đổi độ la bàn sang độ trên sơ đồ:** `heading = (compassDeg - northDeg + 360) % 360`. `northDeg` là độ la bàn ứng với hướng "lên trên" của sơ đồ tầng đó. Dữ liệu bản đồ **chưa có** số này, nên app tự hiệu chỉnh: khi người dùng bắt đầu đi theo đoạn đầu của đường, lấy độ la bàn trung bình của vài bước đầu, trừ đi hướng của đoạn đó trên sơ đồ. Kết quả là `northDeg`. Lưu theo từng tầng.
+   Hướng của đoạn từ điểm `(x1,y1)` tới `(x2,y2)` trên sơ đồ: `(Math.toDegrees(atan2(x2 - x1, -(y2 - y1))) + 360) % 360`.
+4. **Làm tròn hướng theo hành lang:** hành lang bệnh viện phần lớn vuông góc với nhau. Nếu `heading` lệch dưới khoảng 20 độ so với một trong 4 hướng 0, 90, 180, 270 thì làm tròn về hướng đó. Team đã thử: sai số sau một vòng đi giảm từ 10,8 m còn 4,1 m.
+5. **Bám đường:** đang dẫn đường thì kéo vị trí về điểm gần nhất trên `pts` của đoạn hiện tại, nếu cách đường dưới khoảng 3 m (khoảng 40 px). Cách xa hơn khoảng 5 m (khoảng 60 px) thì coi là đi lệch: gọi lại `/api/route` với `from=<tầng>@<x>,<y>` là vị trí hiện tại. Giữa hai lần gọi lại, chờ ít nhất 5 giây.
+6. **Chốt vị trí ở mốc:** khi người dùng tới thang hoặc bấm sang bước tiếp, đặt vị trí đúng vào mốc đó. Sai số cộng dồn bị xóa ở đây. Đổi tầng thì vị trí mới là `segments[1].pts[0]`, tầng mới là `segments[1].floor`.
+7. **Chiều dài bước khác nhau mỗi người:** mặc định 0,65 m. Mỗi lần chốt ở mốc, app biết quãng đường thật (độ dài đoạn vừa đi, đổi ra mét bằng `metersPerPx`) và số bước đã đếm. Chia ra chiều dài bước mới, lấy trung bình với giá trị cũ. Lưu vào SharedPreferences.
+
+### Giới hạn, nói rõ khi demo
+
+- Giả định người dùng cầm điện thoại trên tay, nhìn màn hình. Để trong túi thì hướng sai.
+- La bàn bị nhiễu gần thang máy, tủ kim loại. Bước 4 và bước 6 giảm ảnh hưởng, không xóa hết.
+- Cảm biến chỉ chạy khi app đang mở. Không theo dõi nền.
+
+## 8. Realtime với trang CRM: WebSocket `/live`
 
 ### Kết nối
 
@@ -135,45 +274,66 @@ Cái này để bác sĩ (trang `crm.html`) thấy bệnh nhân đang ở đâu 
 wss://45-128-222-24.sslip.io/live?role=patient&id=<mã phiên>
 ```
 
-- `id`: chuỗi ngẫu nhiên app tự tạo (ví dụ 8 ký tự), **lưu vào SharedPreferences hoặc DataStore**, dùng lại khi mở lại app. Server nhận ra phiên cũ nhờ `id` này, kể cả yêu cầu hỗ trợ đang mở.
-- Nối khi người dùng chọn điểm đầu tiên (giống web). Không cần nối ngay lúc mở app.
-- Mất kết nối thì **tự nối lại sau 2 giây**. Server giữ yêu cầu hỗ trợ đang mở nên nối lại không mất gì.
-- Tin nhắn tối đa 4 KB. Mọi tin là JSON.
+- `id`: chuỗi ngẫu nhiên app tự tạo (chữ và số, 8 ký tự là đủ, tối đa 64). **Lưu vào SharedPreferences**, dùng lại khi mở lại app. Server nhận ra phiên cũ nhờ `id`, kể cả yêu cầu "Tôi bị lạc" đang mở.
+- Nối khi người dùng chọn điểm đầu tiên. Không cần nối lúc vừa mở app.
+- Mất kết nối thì **tự nối lại sau 2 giây**. Server giữ yêu cầu hỗ trợ đang mở, nên nối lại không mất gì.
+- Mỗi tin là một chuỗi JSON, tối đa 4 KB.
+- Server bỏ qua field lạ và field sai kiểu. Gửi sai không làm đứt kết nối, nhưng CRM sẽ không thấy giá trị đó.
 
 ### App gửi `state`
-
-Gửi mỗi khi một trong các thứ sau đổi: điểm đi, điểm đến, bước chỉ đường, vị trí người dùng.
 
 ```json
 {
   "type": "state",
   "from": { "floor": "tang-2", "id": 48 },
-  "to":   { "floor": "tang-3", "id": 4 },
-  "at":   { "floor": "tang-2", "id": 31 },
-  "pos":  { "floor": "tang-2", "x": 700, "y": 260 },
-  "heading": 90,
+  "to": { "floor": "tang-3", "id": 4 },
+  "at": { "floor": "tang-2", "id": 31 },
+  "pos": { "floor": "tang-2", "x": 1430, "y": 278 },
+  "heading": 270,
   "nav": true,
   "step": 0,
   "steps": 3,
-  "title": "Đi tới thang máy TM1"
+  "title": "Đi tới THANG BỘ 1"
 }
 ```
 
-| Field | Ý nghĩa |
-|---|---|
-| `from`, `to`, `at` | Luôn là **phòng** `{floor, id}`. Người dùng ghim một chỗ trên sơ đồ thì gửi phòng gần chỗ đó nhất (xem `nearestRoom` trong `src/web/app.js`: phòng có tên, gần mép đa giác nhất). Chưa có thì gửi `null` |
-| `at` | Phòng gần vị trí hiện tại của người dùng nhất. CRM dùng để ghi "Đang ở gần ..." |
-| `pos` | **Vị trí hiện tại app đang vẽ cho người dùng**, pixel trên sơ đồ. CRM chấm đúng điểm này. App Kotlin tính vị trí từ cảm biến khi người dùng di chuyển (mục 7), nên gửi vị trí đó (web chỉ gửi được điểm xuất phát hoặc ô thang) |
-| `heading` | Hướng người dùng đang đi, độ, **trên sơ đồ** (không phải độ la bàn): 0 = lên trên sơ đồ, 90 = sang phải, theo chiều kim đồng hồ. Server tự đưa về 0 đến 360. Không có thì gửi `null`. Cách đổi từ la bàn xem mục 7 |
-| `nav` | `true` khi đang trong chế độ chỉ đường từng bước |
-| `step`, `steps` | Bước hiện tại (đếm từ 0) và tổng số bước |
-| `title` | Chữ của bước hiện tại, ví dụ "Đi tới thang máy". Tối đa 200 ký tự |
+| Field | Kiểu | Ý nghĩa |
+|---|---|---|
+| `from`, `to` | phòng hoặc `null` | Điểm đi, điểm đến. Luôn là **phòng** `{floor, id}`. Người dùng ghim một chỗ trên sơ đồ thì gửi phòng gần chỗ đó nhất |
+| `at` | phòng hoặc `null` | Phòng gần vị trí hiện tại nhất. CRM ghi "Đang ở gần ...". Tính lại từ `pos` mỗi lần gửi |
+| `pos` | `{floor, x, y}` hoặc `null` | Vị trí hiện tại app đang vẽ cho người dùng, pixel trên sơ đồ. CRM chấm đúng điểm này. Gửi `null` thì CRM chấm giữa phòng `at` |
+| `heading` | số hoặc `null` | Hướng đang đi, độ **trên sơ đồ** (không phải độ la bàn): 0 = lên trên, 90 = sang phải, theo chiều kim đồng hồ |
+| `nav` | bool | `true` khi đang dẫn đường từng bước |
+| `step`, `steps` | số nguyên | Bước hiện tại (đếm từ 0) và tổng số bước |
+| `title` | chuỗi | Tiêu đề bước hiện tại, tối đa 200 ký tự. Không dẫn đường thì gửi `""` |
 
-Giới hạn tần suất gửi khi người dùng đang đi:
+**Phòng gần nhất** (dùng cho `from`, `to`, `at`): trong các phòng của tầng đó có `name` không rỗng và không chỉ toàn chữ số, chọn phòng có cạnh đa giác gần điểm nhất.
 
-- Chỉ gửi khi nội dung khác lần gửi trước (web so sánh chuỗi JSON).
-- Vị trí và hướng đổi liên tục. Gửi **mỗi bước chân** (khi cảm biến đếm thêm một bước), hoặc khi hướng quay hơn 30 độ, nhưng **tối đa 2 lần mỗi giây**. Đứng yên thì không gửi. Đổi điểm đi, điểm đến, bước chỉ đường thì gửi ngay.
-- Làm tròn `x`, `y` về số nguyên và `heading` về độ nguyên trước khi so sánh, để rung tay nhỏ không sinh tin mới.
+```kotlin
+// Distance from (x, y) to the closest edge of a polygon.
+fun edgeDist(poly: List<DoubleArray>, x: Double, y: Double): Double {
+    var best = Double.MAX_VALUE
+    for (i in poly.indices) {
+        val a = poly[(i + poly.size - 1) % poly.size]; val b = poly[i]
+        val dx = b[0] - a[0]; val dy = b[1] - a[1]; val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0.0) 0.0 else (((x - a[0]) * dx + (y - a[1]) * dy) / len2).coerceIn(0.0, 1.0)
+        best = minOf(best, hypot(x - a[0] - t * dx, y - a[1] - t * dy))
+    }
+    return best
+}
+
+// Index of the closest named room on a floor, or null.
+fun nearestRoom(rooms: List<Room>, x: Double, y: Double): Int? =
+    rooms.indices
+        .filter { rooms[it].name.isNotBlank() && !rooms[it].name.all(Char::isDigit) }
+        .minByOrNull { edgeDist(rooms[it].polygon, x, y) }
+```
+
+**Khi nào gửi:**
+
+- Đổi điểm đi, điểm đến, hoặc bước chỉ đường: gửi ngay.
+- Đang đi: gửi sau **mỗi bước chân**, hoặc khi hướng quay hơn 30 độ. **Tối đa 2 lần mỗi giây.** Đứng yên thì không gửi.
+- Làm tròn `x`, `y`, `heading` về số nguyên. Nội dung giống hệt lần gửi trước thì không gửi.
 
 ### App gửi `help`
 
@@ -181,7 +341,7 @@ Giới hạn tần suất gửi khi người dùng đang đi:
 { "type": "help" }
 ```
 
-Khi bấm "Tôi bị lạc". Gửi `state` mới nhất ngay trước đó để bác sĩ thấy đúng chỗ. Nếu lúc bấm chưa nối được thì nhớ lại, nối xong gửi.
+Gửi khi người dùng bấm "Tôi bị lạc". Gửi `state` mới nhất ngay trước đó để bác sĩ thấy đúng chỗ. Lúc bấm mà chưa nối được thì nhớ lại, nối xong thì gửi. Đã có yêu cầu đang mở thì server bỏ qua.
 
 ### Server gửi `help`
 
@@ -196,26 +356,26 @@ Khi bấm "Tôi bị lạc". Gửi `state` mới nhất ngay trước đó để
 | `"coming"` | "Nhân viên đang tới" |
 | `"done"` | "Đã xử lý xong". Sau đó cho bấm lại nút |
 
-Server gửi tin này ngay khi nối và mỗi khi trạng thái đổi. Bỏ qua mọi tin có `type` khác.
+- Server gửi tin này ngay khi nối, và mỗi khi trạng thái đổi.
+- Bỏ qua mọi tin có `type` khác `help`.
+- Vừa bấm "Tôi bị lạc" mà nhận `status: null` (tin chào khi vừa nối lại, trước khi server nhận được `help`) thì giữ nguyên trạng thái "đang gửi" trên màn hình.
 
-Lưu ý: lúc vừa bấm "Tôi bị lạc" mà server gửi `null` (tin chào khi vừa nối lại) thì đừng xóa trạng thái "đang gửi" trên màn hình. Web xử lý như vậy ở `liveConnect` trong `src/web/app.js`.
-
-### Phác thảo code Kotlin
+### Phác thảo code
 
 ```kotlin
 // Patient side of the /live channel. Reconnects on drop; the server keeps open help requests.
 class LiveClient(
-    private val wsBase: String,          // e.g. "wss://45-128-222-24.sslip.io"
-    private val sessionId: String,       // random, persisted in SharedPreferences
-    private val onHelpStatus: (String?) -> Unit
+    private val sessionId: String,                 // random, persisted in SharedPreferences
+    private val onHelpStatus: (String?) -> Unit    // called on a background thread
 ) {
     private val client = OkHttpClient()
+    private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
     private var lastSent = ""
     private var pendingHelp = false
 
     fun connect() {
-        val req = Request.Builder().url("$wsBase/live?role=patient&id=$sessionId").build()
+        val req = Request.Builder().url("$WS_BASE/live?role=patient&id=$sessionId").build()
         ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 lastSent = ""
@@ -227,7 +387,7 @@ class LiveClient(
                 val status = if (m.isNull("status")) null else m.getString("status")
                 if (status == null && pendingHelp) return
                 if (status != null) pendingHelp = false
-                onHelpStatus(status) // switch to the main thread before touching the UI
+                onHelpStatus(status)
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = retry()
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = retry()
@@ -236,7 +396,7 @@ class LiveClient(
 
     private fun retry() {
         ws = null
-        Handler(Looper.getMainLooper()).postDelayed({ connect() }, 2000)
+        main.postDelayed({ connect() }, 2000)
     }
 
     // stateJson: the "state" message built by the app. Skips duplicates.
@@ -252,69 +412,30 @@ class LiveClient(
 }
 ```
 
-Đây chỉ là phác thảo. Theo kiến trúc app đang có (ViewModel, coroutine, Flow...) mà đặt cho hợp. Gọi `onHelpStatus` và cập nhật UI trên main thread.
+Đây chỉ là phác thảo. Đặt vào kiến trúc app đang có (ViewModel, coroutine, Flow...) cho hợp. Cập nhật UI trên main thread.
 
-## 7. Vị trí realtime từ cảm biến điện thoại
+## 9. Thứ tự làm
 
-### Vì sao
-
-GPS trong nhà sai từ 13 đến 262 m (đã thử thực tế), và không biết đang ở tầng nào. Phạm vi một tầng bệnh viện chỉ vài chục mét, nên GPS vô dụng. App dùng cách **PDR** (Pedestrian Dead Reckoning, suy vị trí từ bước chân): biết điểm xuất phát, đếm bước bằng cảm biến, lấy hướng bằng la bàn, cộng dồn ra vị trí hiện tại. Bác sĩ trên CRM cần thấy vị trí này realtime, để khi bệnh nhân bấm "Tôi bị lạc" thì biết đúng chỗ tìm.
-
-### Ai làm gì
-
-| Phía | Việc |
-|---|---|
-| App | Đọc cảm biến, đếm bước, tính hướng, cộng dồn ra `pos` và `heading` theo pixel sơ đồ. Gửi lên qua tin `state` |
-| Backend | Không tính gì. Chỉ nhận `pos`, `heading` rồi chuyển tiếp cho CRM. Không lưu lịch sử, mất khi khởi động lại |
-| CRM | Chấm bệnh nhân ở `pos` |
-
-Toàn bộ PDR chạy trên điện thoại. Lý do: phản hồi tức thì trên màn hình người dùng, mất mạng vẫn dẫn đường được, server không phải nhận luồng cảm biến thô (hàng chục mẫu mỗi giây). Không gửi dữ liệu cảm biến thô lên BE.
-
-### Cách tính trên app
-
-1. **Điểm xuất phát:** đầu đoạn đường đầu tiên, `segments[0].pts[0]` của `/api/route`. Đây là chỗ người dùng ghim hoặc mép phòng xuất phát.
-2. **Mỗi bước chân** (cảm biến `TYPE_STEP_DETECTOR`, hoặc tự đếm từ gia tốc kế): đi thêm một đoạn `stepLengthM / metersPerPx` pixel theo hướng `heading`.
-   ```kotlin
-   // heading in plan degrees: 0 = up, 90 = right. Plan y grows downward.
-   val px = stepLengthM / metersPerPx
-   x += px * sin(Math.toRadians(heading))
-   y -= px * cos(Math.toRadians(heading))
-   ```
-   `metersPerPx` lấy từ `assumptions` của `/api/route`.
-3. **Đổi độ la bàn sang độ trên sơ đồ:** `heading = (compassDeg - northDeg + 360) % 360`. `northDeg` là hướng la bàn ứng với "lên trên" của sơ đồ tầng đó. JSON tầng **chưa có** số này (`north_deg` trong `_context/04_pipeline/io_spec.md` mới là đề xuất). Trong lúc chờ, tự hiệu chỉnh: khi người dùng bắt đầu đi theo đoạn đầu của đường, lấy độ la bàn trung bình vài bước đầu so với hướng đoạn đó trên sơ đồ, hiệu số chính là `northDeg`. Lưu lại theo từng tầng.
-4. **Làm tròn hướng theo hành lang:** hành lang bệnh viện phần lớn vuông góc. Làm tròn `heading` về 4 hướng chính (0, 90, 180, 270) của sơ đồ khi lệch dưới khoảng 20 độ. Lần thử thực tế: sai số khép vòng giảm từ 10,8 m còn 4,1 m.
-5. **Bám đường:** đang dẫn đường thì kéo `pos` về điểm gần nhất trên `pts` của đoạn hiện tại, nếu cách đường dưới khoảng 3 m. Xa hơn thì coi là đi lệch, gọi lại `/api/route` (mục 5).
-6. **Chốt lại vị trí ở mốc:** khi người dùng tới thang hoặc bấm sang bước tiếp theo, đặt `pos` đúng vào mốc đó (giữa ô thang, hoặc đầu đoạn tiếp theo). Sai số cộng dồn được xóa ở đây. Đổi tầng thì đổi `pos.floor` sang tầng mới, vị trí là đầu `segments[1]`.
-7. **Chiều dài bước khác nhau mỗi người:** mặc định khoảng 0,65 m. Mỗi lần chốt ở mốc, app biết quãng đường thật (độ dài đoạn trên sơ đồ) và số bước đã đếm, từ đó chỉnh lại `stepLengthM` cho người này. Lưu vào SharedPreferences.
-
-`at` (phòng gần nhất) tính lại từ `pos` mỗi lần gửi, cùng cách `nearestRoom`.
-
-### Giới hạn cần nói rõ khi demo
-
-- Giả định người dùng cầm điện thoại trên tay, nhìn màn hình. Để trong túi thì hướng sai.
-- La bàn bị nhiễu gần thang máy, tủ kim loại. Bước 4 và bước 6 giảm ảnh hưởng, không xóa hết.
-- Cảm biến chỉ chạy khi app mở. Không làm theo dõi nền.
-
-## 8. Thứ tự làm gợi ý
-
-1. Thêm `API_BASE` và quyền INTERNET. Gọi `/api/floors`, vẽ bản đồ từ dữ liệu này.
-2. Thay tìm đường trong app bằng `/api/route`. Vẽ `segments`, chia bước từ `transfer`.
-3. Nối PDR đang có vào theo mục 7: điểm xuất phát từ route, bám đường, chốt ở mốc. Lệch đường thì gọi lại `/api/route` từ vị trí hiện tại.
-4. Thêm `LiveClient`, gửi `state` kèm `pos` và `heading` thật sau mỗi bước.
+1. Thêm `API_BASE`, `WS_BASE`, quyền INTERNET. Gọi `/api/floors`, vẽ bản đồ từ dữ liệu này.
+2. Thay tìm đường trong app bằng `/api/route`. Vẽ `segments`, chia bước như mục 6.
+3. Nối phần cảm biến đang có theo mục 7: điểm xuất phát lấy từ đường đi, bám đường, chốt ở mốc, đi lệch thì tìm đường lại.
+4. Thêm `LiveClient`, gửi `state` kèm `pos` và `heading` sau mỗi bước.
 5. Thêm nút "Tôi bị lạc" và hiện trạng thái `help`.
+6. Đi hết checklist mục 2. Dòng nào app chưa có thì làm cho đủ.
 
-## 9. Kiểm tra
+## 10. Kiểm tra
 
-- Chạy BE local: `cd src/backend && npm install && npm start`.
-- Thử API bằng trình duyệt: `http://localhost:3000/api/floors`, `http://localhost:3000/api/route?from=tang-2:48&to=tang-3:4`.
-- Mở CRM bác sĩ: chạy web (`src/web`, sửa `config.js` trỏ về BE local) rồi mở `crm.html`, hoặc dùng https://45-128-222-24.sslip.io/crm.html khi app nối server thật.
-- Mở app, chọn điểm đi, điểm đến, bắt đầu đi. Trên CRM phải thấy bệnh nhân, chấm di chuyển theo `pos` sau mỗi vài bước. Đi một vòng hành lang rồi về chỗ cũ: chấm trên CRM phải về gần điểm đầu.
-- Bấm "Tôi bị lạc" trên app. CRM bấm "Tôi đang tới", app phải đổi sang "Nhân viên đang tới". CRM bấm "Đã xử lý xong", app đổi sang "Đã xử lý xong".
-- Tắt mạng rồi bật lại khi đang có yêu cầu mở. App phải tự nối lại, CRM vẫn giữ yêu cầu.
-- Mở web và app cùng lúc, cùng điểm đi và điểm đến. Đường vẽ ra phải giống nhau.
+1. Mở https://45-128-222-24.sslip.io/api/route?from=tang-2:48&to=tang-3:4 trên trình duyệt. Gọi cùng tham số trong app, kết quả phải giống.
+2. Mở https://45-128-222-24.sslip.io/crm.html trên máy tính, để bên cạnh.
+3. Trên app, chọn điểm đi, điểm đến, bắt đầu đi. CRM phải hiện bệnh nhân, chấm di chuyển theo người cầm điện thoại sau mỗi vài bước.
+4. Đi một vòng hành lang rồi về chỗ cũ. Chấm trên CRM phải về gần điểm đầu.
+5. Bấm "Tôi bị lạc" trên app. CRM bấm "Tôi đang tới", app phải đổi sang "Nhân viên đang tới". CRM bấm "Đã xử lý xong", app phải đổi sang "Đã xử lý xong".
+6. Đang có yêu cầu mở thì tắt mạng điện thoại, rồi bật lại. App phải tự nối lại, CRM vẫn giữ yêu cầu.
+7. Mở bản web https://45-128-222-24.sslip.io và app, chọn cùng điểm đi, điểm đến. Đường vẽ ra phải giống nhau.
+8. Đặt web và app cạnh nhau, đi lần lượt từng dòng ở mục 2. Mỗi dòng phải làm được trên cả hai, chữ hiện ra giống nhau.
 
-## 10. Không làm
+## 11. Không làm
 
-- Không sửa backend từ repo Android. Cần đổi API thì báo người giữ `src/backend`, sửa ở đây, để web không bị vỡ.
 - Không tự tính lại số mét, số phút. Dùng `meters`, `minutes`, `assumptions` từ server.
-- Không đưa địa chỉ IP thật hay khóa nào khác vào code ngoài `API_BASE`.
+- Không gửi dữ liệu cảm biến thô lên server.
+- Không viết cứng danh sách tầng, phòng. Luôn đọc từ `/api/floors`.
