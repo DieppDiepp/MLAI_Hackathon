@@ -7,7 +7,7 @@ const { createRouter } = require('./routing');
 
 const load = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'data', f), 'utf8'));
 const router = createRouter([
-  { id: 'tang-1', data: null },
+  { id: 'tang-1', data: load('tang-1.json') },
   { id: 'tang-2', data: load('tang-2.json') },
   { id: 'tang-3', data: load('tang-3.json') }
 ]);
@@ -29,4 +29,10 @@ test('room to spot ends exactly at the spot', () => {
   const r = router.route({ floor: 'tang-2', id: 40 }, spot);
   const pts = r.segments[0].pts;
   assert.deepStrictEqual(pts[pts.length - 1], [700, 260]);
+});
+
+test('every room on floor 1 is reachable from the hospital reception', () => {
+  const rooms = load('tang-1.json').rooms;
+  const from = { floor: 'tang-1', id: rooms.findIndex(r => r.name === 'QUẦY ĐĂNG KÝ KHÁM') };
+  rooms.forEach((r, i) => assert.ok(!router.route(from, { floor: 'tang-1', id: i }).error, `#${i} ${r.name}`));
 });

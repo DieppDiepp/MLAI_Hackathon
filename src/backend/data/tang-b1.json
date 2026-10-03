@@ -1,0 +1,27 @@
+{"floor_id": "tang-b1", "floor_name": "Tầng B1", "level": -1, "width": 2163, "height": 890, "frame": [78, 51, 2084, 838], "registration": {"reference": "tang-2", "links": ["elevator-AB", "elevator-CD", "elevator-EF", "stair-1", "stair-2"], "rms": 4.4, "max_residual": 7.1, "scale": [1.0157, 0.7588], "offset": [37.5, 21.0]}, "you_are_here": {"at": [1491, 479], "label_at": [1007, 361]},
+ "rooms": [
+  {"id": 0, "name": "KHO THUỐC TỔNG HỢP", "name_en": "MEDICAL STORAGE", "color": "#647395", "text_color": "#ffffff", "polygon": [[260, 54], [443, 54], [443, 260], [260, 260]]},
+  {"id": 1, "name": "KHO VĂN PHÒNG PHẨM", "name_en": "STATIONERY STORAGE", "color": "#647496", "text_color": "#ffffff", "polygon": [[446, 54], [571, 54], [571, 260], [446, 260]]},
+  {"id": 2, "name": "TRUNG TÂM KHÍ Y TẾ", "name_en": "AIR MEDICAL CENTRE", "color": "#558a97", "text_color": "#ffffff", "polygon": [[574, 54], [763, 54], [763, 161], [574, 161]]},
+  {"id": 3, "name": "TỦ ĐIỆN", "name_en": "MAIN DISTRIBUTION SWITCHBOARD (MSB)", "color": "#3c5a97", "text_color": "#ffffff", "polygon": [[766, 54], [980, 54], [980, 214], [815, 214], [815, 161], [766, 161]], "label_at": [872, 114]},
+  {"id": 4, "name": "THANG BỘ 2", "name_en": "STAIRCASE 2", "kind": "stair", "link": "stair-2", "color": "#9c6a25", "text_color": "#ffffff", "polygon": [[630, 164], [763, 164], [763, 214], [630, 214]]},
+  {"id": 5, "name": "THANG MÁY", "name_en": "ELEVATOR", "kind": "elevator", "link": "elevator-EF", "color": "#648f79", "text_color": "#ffffff", "polygon": [[698, 216], [763, 216], [763, 305], [698, 305]]},
+  {"id": 6, "name": "THANG MÁY", "name_en": "ELEVATOR", "kind": "elevator", "link": "elevator-CD", "color": "#5f8e7b", "text_color": "#ffffff", "polygon": [[815, 216], [879, 216], [879, 305], [815, 305]]},
+  {"id": 7, "name": "PHÒNG NHÂN VIÊN", "name_en": "STAFF ROOM", "color": "#082563", "text_color": "#ffffff", "polygon": [[990, 227], [1036, 227], [1036, 246], [1154, 246], [1154, 227], [1176, 227], [1176, 305], [990, 305]], "label_at": [1083, 274]},
+  {"id": 8, "name": "PHÒNG NHÂN VIÊN", "name_en": "STAFF ROOM", "color": "#0e2f71", "text_color": "#ffffff", "polygon": [[1179, 227], [1352, 227], [1352, 305], [1229, 305], [1229, 260], [1179, 260]], "label_at": [1290, 270]},
+  {"id": 9, "name": "PHÒNG SERVER", "name_en": "SERVER ROOM", "color": "#6ca2af", "text_color": "#222222", "polygon": [[1355, 227], [1373, 227], [1373, 246], [1493, 246], [1493, 227], [1538, 227], [1538, 305], [1355, 305]], "label_at": [1448, 276]},
+  {"id": 10, "name": "KHO HÓA CHẤT", "name_en": "MEDICAL STORAGE", "color": "#75809b", "text_color": "#ffffff", "polygon": [[1094, 367], [1165, 367], [1165, 460], [1094, 460]]},
+  {"id": 11, "name": "TRẠM PHÁT SÓNG", "name_en": "BROADCAST STATION", "color": "#638e94", "text_color": "#ffffff", "polygon": [[1094, 462], [1165, 462], [1165, 514], [1094, 514]]},
+  {"id": 12, "name": "KHO VẬT TƯ Y TẾ", "name_en": "MEDICAL SUPPLIES STORAGE", "color": "#737e9c", "text_color": "#ffffff", "polygon": [[1168, 367], [1276, 367], [1276, 514], [1168, 514]]},
+  {"id": 13, "name": "THANG BỘ 6", "name_en": "STAIRCASE 6", "kind": "stair", "link": "stair-6", "color": "#a77135", "text_color": "#ffffff", "polygon": [[1279, 413], [1352, 413], [1352, 514], [1279, 514]]},
+  {"id": 14, "name": "THANG BỘ 1", "name_en": "STAIRCASE 1", "kind": "stair", "link": "stair-1", "color": "#ab7434", "text_color": "#ffffff", "polygon": [[1355, 367], [1445, 367], [1445, 514], [1355, 514]]},
+  {"id": 15, "name": "THANG MÁY", "name_en": "ELEVATOR", "kind": "elevator", "link": "elevator-AB", "color": "#629381", "text_color": "#ffffff", "polygon": [[1541, 413], [1622, 413], [1622, 514], [1541, 514]]}
+ ],
+ "labels": [
+  {"name": "KHU VỰC GIỮ XE KHÁCH", "name_en": "VISITOR PARKING", "at": [596, 595], "w": 302, "h": 35},
+  {"name": "KHU VỰC GIỮ XE NHÂN VIÊN", "name_en": "STAFF PARKING", "at": [1853, 287], "w": 249, "h": 67},
+  {"name": "LỐI RA", "name_en": "EXIT", "at": [127, 136], "w": 71, "h": 33},
+  {"name": "LỐI VÀO", "name_en": "ENTRANCE", "at": [2029, 818], "w": 77, "h": 30}
+ ],
+ "walkways": []
+}

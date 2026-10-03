@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["errors", "summary"],
+  "properties": {
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["room_id", "kind", "detail", "evidence", "suggested_fix"],
+        "properties": {
+          "room_id": {"type": ["integer", "null"], "description": "id on the preview; null for missing_room or you_are_here"},
+          "kind": {"type": "string", "enum": ["missing_room", "extra_room", "wrong_name", "wrong_name_en", "wrong_shape", "wrong_kind_or_link", "you_are_here"]},
+          "detail": {"type": "string", "description": "what is wrong"},
+          "evidence": {"type": "string", "description": "what you see on the original image and where"},
+          "suggested_fix": {"type": "string", "description": "the correct value"}
+        }
+      }
+    },
+    "summary": {"type": "string"}
+  }
+}

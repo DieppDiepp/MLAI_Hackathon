@@ -115,21 +115,21 @@ Gọi một lần khi mở app. Dùng dữ liệu này để vẽ bản đồ, t
 {
   "hospital": { "name": "Bệnh viện Hoàn Mỹ Thủ Đức", "name_en": "Hoan My Thu Duc Hospital" },
   "floors": [
-    { "id": "tang-1", "level": 1, "name": "Tầng 1", "name_en": "Floor 1", "data": null },
+    { "id": "tang-1", "level": 1, "name": "Tầng 1", "name_en": "Floor 1", "data": { "...": "giống tầng 2" } },
     { "id": "tang-2", "level": 2, "name": "Tầng 2", "name_en": "Floor 2",
       "data": {
-        "floor_id": "tang-2", "width": 2121, "height": 859,
+        "floor_id": "tang-2", "width": 2121, "height": 885,
         "rooms": [
           { "id": 3, "name": "THANG BỘ 2", "name_en": "STAIRCASE 2", "kind": "stair", "link": "stair-2",
             "color": "#9f713a", "text_color": "#ffffff",
-            "polygon": [[644,141],[753,141],[753,188],[644,188]] },
+            "polygon": [[644,167],[753,167],[753,214],[644,214]] },
           { "id": 40, "name": "QUẦY ĐĂNG KÝ KHÁM", "name_en": "RECEPTION",
             "color": "#9b8588", "text_color": "#ffffff",
-            "polygon": [[1864,349],[1991,349],[1991,385],[1864,385]] }
+            "polygon": [[1864,375],[1991,375],[1991,411],[1864,411]] }
         ],
         "labels": [
           { "name": "SẢNH THÂN NHÂN THEO DÕI CA MỔ", "name_en": "OPERATING THEATRE WAITING ROOM",
-            "at": [748,327], "w": 124, "h": 70 }
+            "at": [875,414], "w": 155, "h": 70 }
         ]
       }
     }
@@ -137,7 +137,7 @@ Gọi một lần khi mở app. Dùng dữ liệu này để vẽ bản đồ, t
 }
 ```
 
-- `data = null`: tầng có trong tòa nhà nhưng chưa có bản đồ. Vẫn hiện tên tầng, không vẽ, không cho chọn phòng.
+- Chỉ tầng đã có bản đồ mới có trong danh sách (hiện có B1, 1 đến 5, 7, 8; tầng 6 là văn phòng nội bộ, không đưa vào). Tầng hầm có `level` âm (B1 là -1), nên hiện nút tầng bằng khóa `short` ("B1", "4"), không hiện `level`. Số tầng có thể tăng khi team số hóa thêm, nên app đọc danh sách này chứ không ghi cứng số tầng. Code app cũ có kiểm tra `data == null` thì cứ giữ, không sao.
 - **Tọa độ** của mọi thứ là pixel trên sơ đồ tầng đó. Gốc (0,0) ở góc trên trái, `x` tăng sang phải, `y` tăng xuống dưới. Khung sơ đồ rộng `width`, cao `height`.
 - **Mã phòng là vị trí của phòng trong mảng `rooms`** (index, đếm từ 0). Hiện field `id` trùng với index. Khi gọi API, dùng index.
 - Phòng có `kind` (`"elevator"` hoặc `"stair"`) và `link` là ô thang. Cùng `link` ở hai tầng là cùng một thang.

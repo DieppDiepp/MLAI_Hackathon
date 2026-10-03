@@ -15,6 +15,10 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Chi phí và thời gian cho một bệnh viện? | Ước tính 100 USD chi phí AI (D11). Thời gian khảo sát và chạy pipeline sẽ đo thật ở Hoàn Mỹ Thủ Đức |
 | AI vừa sinh vừa tự chấm thì có khách quan không? | Có 3 lớp độc lập với bước sinh. Lớp 1 là code kiểm tra theo luật (tên trùng, khung chồng nhau, tầng thiếu thang nối), không dùng AI. Lớp 2 dùng model khác, nhìn ảnh vẽ đè khung lên sơ đồ gốc chứ không đọc lại câu trả lời cũ. Cuối cùng so với đáp án gán tay của tầng 2 |
 | Làm tay có nhanh hơn không? | Một tầng có khoảng 70 thực thể. Làm tay được cho 1 bệnh viện, không mở rộng được ra nhiều bệnh viện. Pipeline có đo độ chính xác so với bản làm tay |
+| "Bạn ở đây" trên bảng có cả chấm tròn lẫn biểu tượng người, lấy điểm nào? | Lấy đầu nhọn biểu tượng ghim hình người, vì đường nối từ chữ dẫn tới nó và nó nằm ở hành lang cạnh thang. Người đi khảo sát xác nhận lại tại chỗ: bảng thật sự treo ở đâu |
+| Thang ghi "Thang khách" ở tầng này nhưng tầng khác không ghi, ghép tầng kiểu gì? | Mã thang máy luôn theo chữ cái cửa in trên sơ đồ (A, B). Code kiểm tra: mã thang chỉ có ở một tầng thì báo lỗi. Lỗi này đã bắt được trong bản mẫu đầu tiên |
+| Bản đồ tính bằng pixel, "đi 680 px" nghĩa là gì với người dùng? | Hiện app mới hiện pixel. Tỉ lệ mét sẽ đo từ dữ liệu đi bộ phyphox và thêm vào file tầng, kèm sai số. Chỉ dẫn vẫn dựa trên mốc nhìn thấy |
+| AI "sửa bằng mắt" có ổn định không, chạy lại có ra khác không? | Có thể khác. Vì vậy luôn có lớp kiểm tra bằng code, lớp kiểm tra bằng model khác, và chấm điểm tự động so với bản gán tay tầng 2 (`score.py`) sau mỗi lần đổi prompt hay model |
 
 ## Định vị bằng bước chân
 
@@ -30,6 +34,15 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Sao không dùng GPS? | GPS trong nhà sai từ 13 đến 262 m trong lần thử, và không biết tầng |
 | Bản web có định vị được không, hay chỉ app? | Có. Mở web trên điện thoại, bấm "Bắt đầu chỉ đường": web đọc cảm biến qua API `devicemotion`, `deviceorientation` của trình duyệt, cùng cách tính và cùng hằng số với app (`src/web/pdr.js`). iPhone hỏi quyền một lần. Không có khí áp kế nên web không gợi ý đổi tầng, người dùng bấm "Bước tiếp theo" |
 | Người dùng rẽ nhầm hay đi gặp người thân thì sao? | Chấm rời đường xanh, đi tự do trong hành lang (không xuyên vào phòng). App tự tìm đường mới từ chỗ chấm và vẫn chỉ đường tiếp. Chấm lệch thì người dùng chạm vào chỗ mình đứng để chỉnh |
+| Bản đồ không đúng tỉ lệ, đổi pixel sang mét thế nào? | Tỉ lệ tính riêng cho trục ngang và trục dọc (`scale.px_per_m = [sx, sy]`), từ Google Maps và các đoạn đi bộ giữa 2 mốc có trên bản đồ, kèm sai số. Bảng giãn không đều thì cũng không sao, vì chấm vị trí được đặt lại ở mỗi góc rẽ |
+| Sai số đếm bước cộng dồn, đi xa có lạc không? | Chấm vị trí chạy dọc tuyến đã vẽ. Mỗi lần rẽ ở góc của tuyến hoặc qua mốc, chấm được đặt lại đúng góc đó. Sai số chỉ còn trong một đoạn thẳng, không cộng dồn cả quãng đường |
+| Người dùng không đi theo tuyến thì sao? | Rẽ ở chỗ tuyến không có góc, hoặc đi quá góc rẽ quá xa, thì app báo "có thể bạn đi lệch" và hỏi lại vị trí (chọn tay hoặc chụp biển phòng), rồi tìm đường lại |
+| Sai số bao nhiêu mét, đo thế nào cho khách quan? | Đi mỗi lộ trình demo 2 lượt. Lượt 1 dùng chỉnh tham số, lượt 2 chỉ dùng chấm. Tại mỗi mốc người đi đứng yên 3 giây, so vị trí app ước lượng với vị trí mốc trên bản đồ, tính ra mét |
+| Sao không dùng Wi-Fi hay beacon Bluetooth? | Wi-Fi cần đi thu dấu vân tay sóng ở từng điểm và thu lại khi bệnh viện đổi router. Beacon cần lắp phần cứng. Bước chân cộng mốc không cần lắp gì, triển khai ngay. Wi-Fi hay beacon có thể thêm sau để đặt lại vị trí |
+| Bảng sơ đồ không vẽ theo hướng bắc? | Tại mỗi bảng đo hướng la bàn ứng với trục ngang của bản đồ. App chỉ cần hướng rẽ trái, phải so với trục hành lang, không cần hướng bắc tuyệt đối |
+| Áp suất đổi vì điều hòa hay cửa mở, app tưởng đổi tầng? | Chỉ chuyển tầng khi áp suất lệch quá 0,3 hPa và người dùng đang ở gần thang bộ hoặc thang máy trên tuyến. Khi chuyển, chấm đặt ở đúng thang cùng mã `link` ở tầng mới |
+| Người dùng không bắt đầu ở tấm bảng "Bạn ở đây"? | Dùng 2 cách sẵn có: chọn vị trí trên bản đồ hoặc chụp biển phòng gần nhất. Tấm bảng chỉ là điểm xuất phát mặc định |
+| Chạy cảm biến liên tục có tốn pin, có lộ dữ liệu? | Chỉ dùng gia tốc, hướng và áp suất, không bật GPS. Dữ liệu xử lý trên máy, không gửi đi |
 
 ## Nút "Tôi bị lạc" và CRM bác sĩ
 

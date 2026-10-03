@@ -2,6 +2,26 @@
 
 Trạng thái: bản đề xuất ngày 2026-09-29, chờ Nguyên chốt. Khi chốt, chuyển các mục chính sang `02_decisions/decisions.md`.
 
+## Cập nhật 2026-09-30: dùng skill của SWE (D31 đến D34)
+
+SWE đã làm skill `floorplan-to-json/` ở gốc repo. Từ ngày này, pipeline Case 1 đi theo skill đó. Các mục 3 và 4 bên dưới là bản đề xuất cũ, chỉ để tham khảo.
+
+- **Output cho app:** schema trong `floorplan-to-json/references/schema.md`. Mỗi tầng một file `<floor_id>.json` (ví dụ `tang-2.json`): `rooms` là đa giác cạnh ngang dọc, `labels` là chữ khu vực, `walkways` thường rỗng. App tự tìm đường bằng A* trên lưới khoảng trống, không cần đồ thị có sẵn.
+- **Thêm một khóa:** `"you_are_here": {"at": [x, y], "label_at": [x, y]}`. `at` là đầu nhọn biểu tượng ghim hình người (không phải chấm tròn cạnh chữ). Cùng hệ tọa độ với `rooms`.
+- **Mã thang (`link`):** thang bộ `stair-<số>`, thang bộ không số `stair-unnamed`, thang máy luôn theo chữ cái cửa `elevator-AB`, kể cả thang ghi "Thang khách".
+- **Ai làm gì:** `draft.py`, `build.py`, `register.py` của skill làm hình học. Codex (`codex exec`) làm phần "sửa bằng mắt" của skill (bước 2). Code của Nguyên ở `generate_map_pipeline/run.py` gọi Codex, thêm "Bạn ở đây" và kiểm tra. Xem `generate_map_pipeline/README.md`.
+- **Vòng kiểm tra:** Generate (Codex) → kiểm tra lớp 1 bằng luật → kiểm tra lớp 2 bằng Codex model khác, trả JSON theo `generate_map_pipeline/schemas/verify_report.schema.json` → Refine chỉ sửa lỗi được báo, tối đa 3 vòng → còn lỗi thì ghi `open_issues.json` cho người sửa.
+- **Đo chất lượng:** `generate_map_pipeline/score.py` so với `generate_map_pipeline/tests/fixtures/tang-2.gt.src.json` (bản gán tay của SWE, thêm "Bạn ở đây").
+
+- **Cập nhật 2026-10-01:** `you_are_here` là tùy chọn (thiếu thì người dùng tự chọn vị trí). Thêm khóa tùy chọn `scale` (`px_per_m` theo 2 trục, nguồn, sai số), tính từ số đo Google Maps và đi bộ. Codex tìm vùng cắt bản đồ, code `check_crop` duyệt lại (D35, D36).
+
+Còn thiếu so với phần định vị bằng bước chân (chưa làm, cần khi ghép PDR):
+- hướng bắc, hướng trục hành lang,
+- vị trí biển phòng và danh sách mốc,
+- lối thoát hiểm (đường nét đứt đỏ),
+- nguồn hình học `plan`, `walk`, `schematic` cho Case 2.
+Các khóa này sẽ thêm ở cấp cao nhất, không đổi các khóa app đang đọc.
+
 Mục tiêu: chuyển nguyên thông tin trên bảng sơ đồ tầng thành số. Gồm tên phòng, vị trí, kích thước khung, màu, biểu tượng, lối thoát hiểm, điểm "Bạn ở đây". Kết quả là file JSON cho app đọc và file HTML để người xem, kiểm tra.
 
 ## 1. Quan sát từ ảnh sơ đồ tầng 2 Hoàn Mỹ

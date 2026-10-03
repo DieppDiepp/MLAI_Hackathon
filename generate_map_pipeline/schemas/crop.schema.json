@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["x0", "y0", "x1", "y1", "note"],
+  "properties": {
+    "x0": {"type": "integer", "description": "left edge, pixels of the gridded overview"},
+    "y0": {"type": "integer", "description": "top edge"},
+    "x1": {"type": "integer", "description": "right edge"},
+    "y1": {"type": "integer", "description": "bottom edge"},
+    "note": {"type": "string", "description": "one sentence: what is left out (title, legend, ...)"}
+  }
+}

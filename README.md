@@ -47,7 +47,7 @@ Web (`src/web/`): file tĩnh, không cần build. Phục vụ bằng server tĩn
 uv run python -m http.server 5173 -d src/web
 ```
 
-Bệnh nhân mở http://localhost:5173, bác sĩ mở http://localhost:5173/crm.html. Địa chỉ backend khai báo trong `src/web/config.js`, hiện trỏ tới backend trên VPS (https://45-128-222-24.sslip.io). Chạy backend ở máy thì đổi thành http://localhost:3000.
+Bệnh nhân mở http://localhost:5173, bác sĩ mở http://localhost:5173/crm.html. Địa chỉ backend khai báo trong `src/web/config.js`: mở web từ `localhost` thì tự dùng backend ở máy (http://localhost:3000), mở ở chỗ khác thì dùng backend trên VPS (https://45-128-222-24.sslip.io). Backend chỉ đọc file tầng lúc khởi động, nên thêm hay sửa file trong `src/backend/data/` thì chạy lại `npm start`.
 
 Bản chạy thật: https://45-128-222-24.sslip.io (bác sĩ: `/crm.html`). Web và backend cùng nằm trên VPS, tự deploy khi code vào `main`. Xem `src/backend/README.md`, mục "Deploy lên VPS".
 
