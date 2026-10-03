@@ -7,17 +7,21 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Câu hỏi | Trả lời |
 |---|---|
 | Sơ đồ dán tường có vẽ đúng tỉ lệ không? | Không chắc. Vì vậy tọa độ lưu theo pixel của ảnh, tỉ lệ mét lưu riêng và đo bằng dữ liệu đi bộ thực tế, kèm sai số. Chỉ dẫn đường luôn dựa vào mốc nhìn thấy ("đi qua quầy điều dưỡng, rẽ trái"), nên sai vài mét vẫn dùng được |
-| AI đọc sai tên phòng thì sao? | Chạy AI 3 lần rồi bỏ phiếu. Một model khác (Codex) kiểm tra lại. Mỗi phòng lưu số phiếu và nguồn ảnh. Phòng có độ tin cậy thấp được người kiểm tra |
+| AI đọc sai tên phòng thì sao? | AI phóng to từng vùng ảnh để đọc, kèm 2 ảnh chụp cận (trái, phải) cho chữ nhỏ. Chữ không chắc thì để trống, không đoán. Người duyệt ảnh xem trước có vẽ khung và tên đè lên bảng gốc. Hoàn Mỹ 8 tầng: không còn tên nào đọc không ra. Đối chiếu tay tầng 2, 3 với bộ ảnh chụp lại: 140 trên 140 tên phòng đúng, cả tiếng Anh |
 | AI vẽ khung phòng có chính xác không? | Khung không do AI vẽ. Code xử lý ảnh tách khung theo màu, chính xác tới pixel. AI chỉ đọc chữ và gán nhãn |
 | Sơ đồ không vẽ cửa phòng, làm sao dẫn đường tới cửa? | Cửa được suy ra từ cạnh khung giáp hành lang, đánh dấu là suy đoán. Ảnh biển phòng và dữ liệu đi bộ xác nhận lại |
 | Mỗi tầng một bảng, ghép các tầng kiểu gì? | Thang máy và thang bộ nằm cùng vị trí ở mọi tầng. Dùng chúng làm điểm căn để ghép |
 | Bệnh viện đổi phòng thì sao? | Chụp lại bảng của tầng đó, chạy lại pipeline cho riêng tầng đó. Mỗi thực thể có ngày và nguồn ảnh, biết dữ liệu cũ tới đâu |
-| Chi phí và thời gian cho một bệnh viện? | Ước tính 100 USD chi phí AI (D11). Thời gian khảo sát và chạy pipeline sẽ đo thật ở Hoàn Mỹ Thủ Đức |
+| Chi phí và thời gian cho một bệnh viện? | Đo thật ở Hoàn Mỹ Thủ Đức (2026-10-03): 8 tầng, 506 phòng, khoảng 14 USD chi phí AI (giá API tương đương). Mỗi tầng 3 đến 7 phút, chạy song song nhiều tầng một lúc. Chụp ảnh cả tòa mất khoảng một buổi. Ước tính ban đầu là 100 USD (D11) |
 | AI vừa sinh vừa tự chấm thì có khách quan không? | Có 3 lớp độc lập với bước sinh. Lớp 1 là code kiểm tra theo luật (tên trùng, khung chồng nhau, tầng thiếu thang nối), không dùng AI. Lớp 2 dùng model khác, nhìn ảnh vẽ đè khung lên sơ đồ gốc chứ không đọc lại câu trả lời cũ. Cuối cùng so với đáp án gán tay của tầng 2 |
 | Làm tay có nhanh hơn không? | Một tầng có khoảng 70 thực thể. Làm tay được cho 1 bệnh viện, không mở rộng được ra nhiều bệnh viện. Pipeline có đo độ chính xác so với bản làm tay |
 | "Bạn ở đây" trên bảng có cả chấm tròn lẫn biểu tượng người, lấy điểm nào? | Lấy đầu nhọn biểu tượng ghim hình người, vì đường nối từ chữ dẫn tới nó và nó nằm ở hành lang cạnh thang. Người đi khảo sát xác nhận lại tại chỗ: bảng thật sự treo ở đâu |
 | Thang ghi "Thang khách" ở tầng này nhưng tầng khác không ghi, ghép tầng kiểu gì? | Mã thang máy luôn theo chữ cái cửa in trên sơ đồ (A, B). Code kiểm tra: mã thang chỉ có ở một tầng thì báo lỗi. Lỗi này đã bắt được trong bản mẫu đầu tiên |
 | Bản đồ tính bằng pixel, "đi 680 px" nghĩa là gì với người dùng? | Hiện app mới hiện pixel. Tỉ lệ mét sẽ đo từ dữ liệu đi bộ phyphox và thêm vào file tầng, kèm sai số. Chỉ dẫn vẫn dựa trên mốc nhìn thấy |
+| Bảng in "THANG BỘ" không có số thì nối tầng kiểu gì? | Tầng 7, 8 Hoàn Mỹ bị vậy. Đặt mã theo vị trí so với thang máy và ghim "Bạn ở đây", rồi kiểm chứng: ghép vào tầng chuẩn thì các thang lệch dưới 17 px trên khung khoảng 2100 px. Đặt sai mã thì độ lệch sẽ vọt lên hàng trăm px |
+| Mỗi tầng vẽ một kiểu, ghép chung có lệch không? | Có. Tầng 1 Hoàn Mỹ lệch 45 px vì bảng tầng 1 vẽ khác hẳn, các tầng còn lại lệch 4 đến 10 px. Độ lệch chỉ làm hình 3D xếp chồng hơi lệch. Đường đi không sai, vì đổi tầng nối theo mã thang, không theo tọa độ |
+| Làm sao biết bản đồ đủ dùng để dẫn đường? | Sau mỗi lần cập nhật, chạy thử tìm đường từ Quầy đăng ký khám tới từng phòng của mọi tầng. Hoàn Mỹ: 506 trên 506 phòng có đường đi |
+| Tầng hầm, bãi xe thì sao? | Có tầng B1. Bãi xe ghi là vùng đi qua được, không phải phòng, nên tìm đường xuyên bãi xe tới kho, thang máy được |
 | AI "sửa bằng mắt" có ổn định không, chạy lại có ra khác không? | Có thể khác. Vì vậy luôn có lớp kiểm tra bằng code, lớp kiểm tra bằng model khác, và chấm điểm tự động so với bản gán tay tầng 2 (`score.py`) sau mỗi lần đổi prompt hay model |
 
 ## Định vị bằng bước chân
