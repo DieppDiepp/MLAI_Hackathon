@@ -11,6 +11,10 @@ const PAD = 18;             // floor plate margin around the drawing
 const ISO = { tilt: 56, spin: -32 };
 const DEFAULT_FROM = { floor: 'tang-2', id: 48 };   // "Quầy đăng ký khám" (registration desk)
 const DEFAULT_TO = { floor: 'tang-3', id: 4 };
+// Indoor positioning (pdr.js). Two knobs to measure on site with the "📡" line of the directions panel:
+const PLAN_NORTH_DEG = 0;   // KNOB: compass reading when facing the TOP of the plan (as drawn on a desktop screen)
+const STEP_K = 0.45;        // KNOB: step length = STEP_K * (acceleration swing)^0.25 metres
+const REROUTE_EVERY_M = 10, REROUTE_PAUSE_MS = 2000, REROUTE_MIN_GAP_MS = 5000; // off-route: when to ask a new route
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -25,7 +29,10 @@ const S = {
   live: false,              // true once the user picked a place: from then on the doctor CRM sees them
   help: null,               // "I am lost" request: null | 'sending' | 'open' | 'coming' | 'done'
   cam: null, fit: 1, anim: false, userMoved: false,
-  iso: { ...ISO }
+  iso: { ...ISO },
+  pdr: null,                // PDR.tracker while directions run: moves the blue dot step by step
+  heading: null,            // fused heading in plan degrees (0 = up), null = unknown
+  walked: { n: 0, m: 0 }    // steps and metres since directions started (shown to calibrate the knobs)
 };
 let PW = 1795, PH = 734;    // plan size, read from the data
 let animTimer = 0, routeSeq = 0, overlayQueued = false;
@@ -61,6 +68,14 @@ function edgeDist(poly, x, y) {
     best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
+}
+function insidePolygon(poly, x, y) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 // Closest named room to a spot, so a spot can be described as "near X". Returns a room target.
 function nearestRoom(t) {
@@ -106,9 +121,10 @@ async function loadFloors() {
   }
 }
 
-async function updateRoute(focus = true) {
+// keepNav: directions stay on screen while the new route loads (off-route reroute from the blue dot).
+async function updateRoute(focus = true, keepNav = false) {
   const seq = ++routeSeq;
-  S.plan = null; S.steps = []; S.nav = false;
+  if (!keepNav) { S.plan = null; S.steps = []; S.nav = false; }
   if (!S.from || !S.to) { S.loading = false; renderAll(); return; }
   S.loading = true;
   renderAll();
@@ -123,6 +139,7 @@ async function updateRoute(focus = true) {
   }
   S.loading = false;
   S.steps = buildSteps();
+  if (keepNav) { S.nav = !S.plan.error; S.step = 0; if (S.nav) pdrStart(); }
   renderAll();
   if (focus && S.plan && !S.plan.error) go(S.plan.transfer ? 'all' : S.plan.segments[0].floor);
 }
@@ -352,10 +369,21 @@ function renderOverlay() {
       if (visible(s0.floor)) items.push(`<div class="pin-shaft" style="left:${a[0]}px;top:${a[1]}px"><span class="ms sm">${icon}</span></div>`);
       if (visible(sl.floor)) items.push(`<div class="pin-shaft" style="left:${b[0]}px;top:${b[1]}px"><span class="ms sm">${icon}</span></div>`);
     }
-    if (visible(s0.floor)) { const q = P(s0.pts[0], zf(s0.floor)); items.push(`<div class="pin-start" style="left:${q[0]}px;top:${q[1]}px"></div>`); }
     if (visible(sl.floor)) { const q = P(sl.pts[sl.pts.length - 1], zf(sl.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px">location_on</span>`); }
-  } else if (isPoint(S.from) && visible(S.from.floor)) { // no route yet: still show where the user stands
-    const q = P([S.from.x, S.from.y], zf(S.from.floor)); items.push(`<div class="pin-start" style="left:${q[0]}px;top:${q[1]}px"></div>`);
+  }
+  const me = userPos(); // the one blue dot, with a heading cone when the heading is known
+  if (me && visible(me.floor)) {
+    const z = zf(me.floor), c = P(me.pos, z);
+    if (S.heading != null) {
+      // project a point 30 px ahead on the plan, so the cone follows the plan's rotation on screen (phone, 3D)
+      const hr = S.heading * Math.PI / 180, q = P([me.pos[0] + 30 * Math.sin(hr), me.pos[1] - 30 * Math.cos(hr)], z);
+      const a = Math.atan2(q[0] - c[0], c[1] - q[1]), r = 48, half = 32 * Math.PI / 180;
+      const at = t => `${c[0] + r * Math.sin(t)},${c[1] - r * Math.cos(t)}`;
+      lines.push(`<defs><radialGradient id="cone-g" gradientUnits="userSpaceOnUse" cx="${c[0]}" cy="${c[1]}" r="${r}"><stop offset="0" stop-color="#1a73e8" stop-opacity=".5"></stop><stop offset="1" stop-color="#1a73e8" stop-opacity="0"></stop></radialGradient></defs>
+        <path d="M${c[0]},${c[1]} L${at(a - half)} A${r},${r} 0 0 1 ${at(a + half)} Z" fill="url(#cone-g)"></path>`);
+    }
+    // negative delay keeps the pulse running smoothly although the overlay is redrawn often
+    items.push(`<div class="pin-me" style="left:${c[0]}px;top:${c[1]}px;--pulse-delay:-${Date.now() % 2000}ms"></div>`);
   }
   if (isPoint(S.sel) && visible(S.sel.floor)) {
     const q = P([S.sel.x, S.sel.y], zf(S.sel.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px;color:var(--blue)">location_on</span>`);
@@ -544,6 +572,10 @@ function navHtml() {
       <button class="btn btn-danger" data-action="exit-nav">${esc(T('Thoát', 'Exit'))}</button>
     </div>
     <div class="progress">${S.steps.map((_, i) => `<i class="${i <= S.step ? 'on' : ''}"></i>`).join('')}</div>
+    ${offRoute() ? `<div class="help-row"><span class="ms">alt_route</span><div>${esc(T(
+      'Bạn đang đi khác tuyến, đang tìm đường mới từ chỗ bạn. Chạm vào chỗ bạn đứng trên bản đồ nếu chấm bị lệch.',
+      'You left the route; finding a new one from where you are. Tap where you stand on the map if the dot is off.'))}</div></div>` : ''}
+    <div class="hint" id="pdr-line">${esc(pdrText())}</div>
     <div class="hint">${esc(T('Từ', 'From'))} <b>${esc(placeName(S.from))}</b> <a href="#" data-action="search" data-arg="from">${esc(T('Đổi', 'Change'))}</a>
       · ${esc(T('Đến', 'To'))} <b>${esc(placeName(S.to))}</b> <a href="#" data-action="search" data-arg="to">${esc(T('Đổi', 'Change'))}</a></div>
     <div class="btn-row">
@@ -598,21 +630,17 @@ const LIVE_ID = (() => { try { return sessionStorage.liveId || (sessionStorage.l
 let liveWs = null, liveLast = '';
 
 function liveState() {
-  // ponytail: no indoor positioning yet; "at" is the last landmark passed (start room, then the shaft).
-  // A tapped spot is sent as its nearest room, so the CRM can name it.
+  // "at" is the last landmark passed (start room, then the shaft). A tapped spot is sent as its nearest
+  // room, so the CRM can name it.
   const room = t => (isPoint(t) ? nearestRoom(t) : t);
   let at = S.from;
   if (S.nav && S.plan && S.plan.transfer && S.step > 0) at = S.step === 1 ? S.plan.transfer.a : S.plan.transfer.b;
   const s = S.nav ? S.steps[S.step] : null;
-  // pos = the exact point this map draws for the user, so the CRM dot lands on the same spot:
-  // the start of the route (green dot) while at the start, else the shaft pin (room centre).
-  const p = S.plan && !S.plan.error ? S.plan.segments[0] : null;
-  const r = roomOf(at);
-  let pos = isPoint(at) ? at : r ? { floor: at.floor, x: center(r.polygon)[0], y: center(r.polygon)[1] } : null;
-  if (at === S.from && p) pos = { floor: p.floor, x: p.pts[0][0], y: p.pts[0][1] };
+  // pos = the blue dot of this map, so the CRM dot lands on the same spot
+  const me = userPos();
   return {
     type: 'state', from: room(S.from), to: room(S.to), at: room(at),
-    pos,
+    pos: me && { floor: me.floor, x: Math.round(me.pos[0]), y: Math.round(me.pos[1]) },
     nav: S.nav, step: S.step, steps: S.steps.length, title: s ? s.title : ''
   };
 }
@@ -637,6 +665,102 @@ function liveConnect() {
   };
   ws.onclose = () => { liveWs = null; setTimeout(liveSync, 2000); }; // reconnect; the server keeps open requests
 }
+
+// ---------------------------------------------------------------- indoor position (phone sensors, math in pdr.js)
+// No GPS. Steps from the accelerometer, heading from gyro + compass. The blue dot moves only during directions;
+// floors change only with the step buttons (no barometer on the web).
+const sensor = { compass: null, yaw: null, raw: null, asked: false };
+const fusion = PDR.headingFusion(PLAN_NORTH_DEG), detector = PDR.stepDetector(STEP_K);
+let drawnHeading = null, lastStepAt = 0, offRouteMeters = 0, lastReroute = 0, wakeLock = null, wakeLockAsked = false;
+
+// Where the blue dot is: tracked during directions, else the start of the route, else the starting place.
+function userPos() {
+  if (S.nav && S.pdr) { const st = S.pdr.state(); return { floor: st.floor, pos: st.pos }; }
+  if (S.plan && !S.plan.error) { const s0 = S.plan.segments[0]; return { floor: s0.floor, pos: s0.pts[0] }; }
+  if (!S.from) return null;
+  if (isPoint(S.from)) return { floor: S.from.floor, pos: [S.from.x, S.from.y] };
+  const r = roomOf(S.from);
+  return r ? { floor: S.from.floor, pos: center(r.polygon) } : null;
+}
+const offRoute = () => !!(S.nav && S.pdr && S.pdr.state().offRoute);
+// Corridor = inside the floor frame and outside every room.
+const walkable = (id, p) => insideFrame(id, p) && !floorOf(id).data.rooms.some(r => insidePolygon(r.polygon, p[0], p[1]));
+function pdrStart() { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; }
+const pdrText = () => `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`;
+function showPdrText() { const n = $('pdr-line'); if (n) n.textContent = pdrText(); }
+
+// iOS asks for permission, only inside a click. Denied: directions still work, the dot stays at the start.
+function askSensors() {
+  if (sensor.asked) return;
+  sensor.asked = true;
+  (async () => {
+    try {
+      if (typeof window.DeviceMotionEvent?.requestPermission === 'function') await DeviceMotionEvent.requestPermission();
+      if (typeof window.DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
+    } catch { /* denied */ }
+  })();
+}
+
+// New route from where the user is, without leaving directions.
+function rerouteFrom(t) { S.from = t; S.live = true; offRouteMeters = 0; updateRoute(false, true); }
+
+function onStep(len) {
+  S.walked.n++; S.walked.m += len; lastStepAt = Date.now();
+  if (S.nav && S.pdr) {
+    const wasOff = S.pdr.state().offRoute;
+    S.pdr.onWalked(len, S.heading);
+    const line = S.pdr.lineHeading();
+    if (line != null && S.heading != null && Math.abs(PDR.wrap(S.heading - line)) < 20) fusion.alignTo(line, sensor.yaw);
+    const off = S.pdr.state().offRoute;
+    if (off) offRouteMeters += len;
+    if (off !== wasOff) renderPanel(); else liveSync(); // renderPanel syncs too
+    queueOverlay();
+  }
+  showPdrText();
+}
+
+window.addEventListener('devicemotion', e => {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  for (const len of detector.onSample(e.timeStamp / 1000, a.x, a.y, a.z)) onStep(len);
+});
+// Relative orientation (Chrome Android, iOS) -> continuous gyro yaw. A jump > 90° is the switch between
+// the top-edge and back axes in PDR.azimuth, not a real turn: skip it.
+window.addEventListener('deviceorientation', e => {
+  if (e.webkitCompassHeading != null) sensor.compass = e.webkitCompassHeading; // iOS compass
+  if (e.alpha == null) return;
+  const raw = PDR.azimuth(e.alpha, e.beta, e.gamma);
+  if (sensor.raw == null) sensor.yaw = raw;
+  else { const d = PDR.wrap(raw - sensor.raw); if (Math.abs(d) <= 90) sensor.yaw += d; }
+  sensor.raw = raw;
+});
+window.addEventListener('deviceorientationabsolute', e => { // Android Chrome compass
+  if (e.alpha != null) sensor.compass = PDR.azimuth(e.alpha, e.beta, e.gamma);
+});
+
+// 4 Hz: fuse the heading, keep the screen on during directions, reroute when off the route.
+setInterval(() => {
+  S.heading = fusion.update(sensor.compass, sensor.yaw);
+  if ((S.heading == null) !== (drawnHeading == null) || (S.heading != null && Math.abs(PDR.wrap(S.heading - drawnHeading)) >= 2)) {
+    drawnHeading = S.heading;
+    queueOverlay();
+  }
+  showPdrText();
+  // the browser drops the wake lock when the page is hidden; ask again once visible
+  if (S.nav && !wakeLock && !wakeLockAsked && document.visibilityState === 'visible' && navigator.wakeLock) {
+    wakeLockAsked = true;
+    navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.onrelease = () => { wakeLock = null; }; })
+      .catch(() => {}).finally(() => { wakeLockAsked = false; });
+  }
+  if (!S.nav && wakeLock) wakeLock.release();
+  const now = Date.now();
+  if (offRoute() && !S.loading && offRouteMeters > 0 && now - lastReroute >= REROUTE_MIN_GAP_MS
+      && (offRouteMeters >= REROUTE_EVERY_M || now - lastStepAt >= REROUTE_PAUSE_MS)) {
+    const st = S.pdr.state();
+    lastReroute = now;
+    rerouteFrom({ floor: st.floor, x: Math.round(st.pos[0]), y: Math.round(st.pos[1]) });
+  }
+}, 250);
 
 function renderAll() {
   if (!S.floors.length) return;
@@ -680,13 +804,19 @@ const actions = {
   swap: () => { if (S.from && S.to) { [S.from, S.to] = [S.to, S.from]; updateRoute(true); } },
   'clear-route': () => { S.to = null; routeSeq++; updateRoute(false); },
   pref: k => { if (S.pref !== k) { S.pref = k; updateRoute(true); } },
-  'focus-step': i => { const s = S.steps[Number(i)]; if (s) { if (S.nav) { S.step = Number(i); renderPanel(); } go(s.view); } },
-  'start-nav': () => { if (!S.steps.length) return; S.live = true; S.nav = true; S.step = 0; S.sel = null; renderAll(); go(S.steps[0].view); },
+  'focus-step': i => { const s = S.steps[Number(i)]; if (s) { if (S.nav) { S.step = Number(i); S.pdr.goToStep(S.step); renderPanel(); } go(s.view); } },
+  'start-nav': () => {
+    if (!S.steps.length) return;
+    askSensors();
+    S.live = true; S.nav = true; S.step = 0; S.sel = null; S.walked = { n: 0, m: 0 };
+    pdrStart();
+    renderAll(); go(S.steps[0].view);
+  },
   'next-step': () => {
     if (S.step >= S.steps.length - 1) return actions['exit-nav']();
-    S.step++; renderPanel(); renderChrome(); go(S.steps[S.step].view);
+    S.step++; S.pdr.goToStep(S.step); renderPanel(); renderChrome(); go(S.steps[S.step].view);
   },
-  'prev-step': () => { if (S.step > 0) { S.step--; renderPanel(); renderChrome(); go(S.steps[S.step].view); } },
+  'prev-step': () => { if (S.step > 0) { S.step--; S.pdr.goToStep(S.step); renderPanel(); renderChrome(); go(S.steps[S.step].view); } },
   'exit-nav': () => { S.nav = false; S.step = 0; renderAll(); },
   'close-room': () => { S.sel = null; renderAll(); },
   'route-to-room': () => {
@@ -786,6 +916,12 @@ function tap(target, at) {
   if (!target || !target.closest) return;
   const fe = target.closest('[data-floor]'), re = target.closest('[data-room]');
   if (S.view === 'all') { if (fe) go(fe.dataset.floor); return; }
+  if (offRoute()) { // the dot left the route: a tap = "I am here", find the way again from there
+    const spot = unproject(at);
+    if (re) rerouteFrom({ floor: S.view, id: Number(re.dataset.room) });
+    else if (insideFrame(S.view, spot)) rerouteFrom({ floor: S.view, x: Math.round(spot[0]), y: Math.round(spot[1]) });
+    return;
+  }
   if (re) {
     S.sel = { floor: S.view, id: Number(re.dataset.room) };
     S.search = null;
