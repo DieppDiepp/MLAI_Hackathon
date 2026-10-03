@@ -20,7 +20,7 @@ const PDR = (() => {
 
   // Step detection on the acceleration magnitude: peak above an adaptive threshold, then a valley, = 1 step.
   // A lone step (a shake) is held back and only counted once a second one follows within MAX_GAP.
-  // k = step length knob: length = k * (peak - valley)^0.25 metres.
+  // k = step length knob: length = k * (peak - valley)^0.25 metres. setK() changes it (per-user learning).
   function stepDetector(k) {
     const MIN_GAP = 0.28, MAX_GAP = 1.6, MIN_PEAK = 0.9, MIN_LEN = 0.35, MAX_LEN = 0.95;
     let lastT = 0, smooth = NaN, base = NaN, phase = 0, peak = 0, valley = 0;
@@ -60,28 +60,63 @@ const PDR = (() => {
       else { valley = Math.min(valley, s); if (s > 0) { phase = 0; return accept(t, peak, peak - valley); } }
       return [];
     }
-    return { onSample };
+    return { onSample, setK: v => { k = v; } };
   }
 
-  // Gyro yaw (smooth, relative) + compass (absolute, noisy): heading = yaw + offset, offset pulled slowly
-  // toward the compass, and toward the route line while the user walks along it.
-  // planNorth = compass reading when facing the TOP of the plan (measured on site).
+  // Per-user step length. At every corner the tracker knows the real length of the leg just walked (route px
+  // -> metres) and the length counted from steps. k moves part of the way toward real / counted, so one bad
+  // leg cannot throw it far. Short legs say little and are skipped.
+  function stepLearner(k) {
+    const MIN_LEG_M = 4, GAIN = 0.5, MIN_RATIO = 0.7, MAX_RATIO = 1.4, MIN_K = 0.3, MAX_K = 0.7;
+    let legs = 0;
+    return {
+      get k() { return k; },
+      get legs() { return legs; },
+      // returns true when k changed
+      onLeg(realM, countedM) {
+        if (!(realM >= MIN_LEG_M) || !(countedM > 0)) return false;
+        const ratio = clamp(realM / countedM, MIN_RATIO, MAX_RATIO);
+        k = clamp(k * ratio ** GAIN, MIN_K, MAX_K);
+        legs++;
+        return true;
+      }
+    };
+  }
+
+  // Gyro yaw (smooth, relative) + compass (absolute, noisy): heading = yaw + offset. Indoors the compass is
+  // bent by steel and machines (13 to 96 µT measured on site, Earth is ~40), so it is filtered three ways:
+  //  1. warm-up: the first WARMUP compass samples are averaged to set the offset fast;
+  //  2. then the compass only nudges the offset (COMPASS_GAIN), the route line does most of the work (alignTo);
+  //  3. gate: a compass sample that disagrees with the gyro by more than GATE_DEG is a magnetic disturbance
+  //     (the compass turned, the gyro did not) and is dropped. If it keeps disagreeing for RELOCK samples,
+  //     the gyro is the one that drifted: warm up again from the compass.
+  // update() is called at ~4 Hz. planNorth = compass reading when facing the TOP of the plan (measured on site).
   function headingFusion(planNorth) {
-    const COMPASS_GAIN = 0.05, ROUTE_GAIN = 0.1;
-    let offset = null;
+    const WARMUP = 8, COMPASS_GAIN = 0.02, GATE_DEG = 25, RELOCK = 120, ROUTE_GAIN = 0.1; // RELOCK: 30 s at 4 Hz; phone gyros drift only a few degrees per minute
+    let offset = null, n = 0, disagree = 0, dropped = 0;
     return {
       update(compass, yaw) {
         if (yaw == null) return compass == null ? null : norm(compass - planNorth);
         if (compass != null) {
-          const target = wrap(compass - planNorth - yaw);
-          offset = offset == null ? target : offset + wrap(target - offset) * COMPASS_GAIN;
+          const target = wrap(compass - planNorth - yaw), err = offset == null ? 0 : wrap(target - offset);
+          if (offset == null || n < WARMUP) { n++; offset = (offset ?? target) + err / n; disagree = 0; }
+          else if (Math.abs(err) > GATE_DEG) { dropped++; if (++disagree >= RELOCK) { n = 0; disagree = 0; } }
+          else { offset += err * COMPASS_GAIN; disagree = 0; }
         }
         return offset == null ? null : norm(yaw + offset);
       },
       alignTo(lineDeg, yaw) {
         if (yaw != null && offset != null) offset += wrap(lineDeg - yaw - offset) * ROUTE_GAIN;
-      }
+      },
+      get dropped() { return dropped; } // compass samples thrown away as disturbances (shown in the 📡 line)
     };
+  }
+
+  // Corridors of a floor plan run along its x and y axes. Within AXIS_SNAP_DEG of one, walk exactly along it.
+  const AXIS_SNAP_DEG = 20;
+  function snapToAxis(h) {
+    const a = Math.round(h / 90) * 90;
+    return Math.abs(wrap(h - a)) <= AXIS_SNAP_DEG ? norm(a) : h;
   }
 
   // ---------------------------------------------------------------- route geometry
@@ -111,7 +146,7 @@ const PDR = (() => {
     return last;
   }
 
-  const MIN_TURN = 35, TURN_TOL = 35, SNAP_M = 8, MERGE_M = 1.5, OFF_ROUTE_DEG = 45, OFF_ROUTE_M = 4, OVERSHOOT_M = 10;
+  const MIN_TURN = 35, TURN_TOL = 35, SNAP_M = 8, MERGE_M = 3, OFF_ROUTE_DEG = 45, OFF_ROUTE_M = 4, OVERSHOOT_M = 10;
 
   // Turns along the polyline: { dist, turn } (turn > 0 = right). Vertices closer than mergePx are merged.
   function cornersOf(pts, mergePx) {
@@ -130,10 +165,26 @@ const PDR = (() => {
   // Follows the user along the route line: the dot slides on the line, waits at a corner until the user
   // turns, and leaves the line (free walking, corridors only) when the user clearly goes another way.
   // plan = /api/route result; walkable(floorId, [x, y]) = true in a corridor.
+  // Scale per floor and per axis (plan.assumptions.pxPerM[floor] = [sx, sy]); old servers send only metersPerPx.
   function tracker(plan, walkable) {
-    const mpp = plan.assumptions.metersPerPx, segs = plan.segments;
-    let segment, walkedPx, walking, corners, nextCorner, legRef, offMeters, overshootPx, free;
+    const segs = plan.segments, a = plan.assumptions;
+    let segment, walkedPx, walking, corners, nextCorner, legRef, offMeters, overshootPx, free, legStartPx, legM;
     const pts = () => segs[segment].pts, floor = () => segs[segment].floor;
+    const scale = () => (a.pxPerM && a.pxPerM[floor()]) || [1 / a.metersPerPx, 1 / a.metersPerPx];
+    // plan px per metre when walking in plan direction h (degrees)
+    const ppm = h => { const [sx, sy] = scale(); return Math.hypot(sx * Math.sin(rad(h)), sy * Math.cos(rad(h))); };
+    const ppmAt = d => ppm(directionAt(pts(), d) ?? 0);
+    const meanPpm = () => (scale()[0] + scale()[1]) / 2;
+    // metres along the route between two distances (px), piece by piece
+    function metersAlong(from, to) {
+      let m = 0, d = 0;
+      for (let i = 1; i < pts().length; i++) {
+        const p = pts()[i - 1], q = pts()[i], L = dist(p, q), lo = Math.max(from, d), hi = Math.min(to, d + L);
+        if (hi > lo) m += (hi - lo) / ppm(headingOf(p, q));
+        d += L;
+      }
+      return m;
+    }
 
     // Route step -> segment. With a transfer: 0 = walk seg 0, 1 = at the shaft (steps do not move), 2 = walk seg 1.
     function goToStep(step) {
@@ -141,17 +192,18 @@ const PDR = (() => {
       segment = plan.transfer && step >= 2 ? 1 : 0;
       walking = !atShaft;
       walkedPx = atShaft ? Infinity : 0;
-      corners = cornersOf(pts(), MERGE_M / mpp);
+      corners = cornersOf(pts(), MERGE_M * meanPpm());
       nextCorner = 0;
       legRef = directionAt(pts(), walkedPx) ?? 0;
       offMeters = 0; overshootPx = 0; free = null;
+      legStartPx = 0; legM = 0;
     }
 
     // Walk from a point, in small sub-steps; blocked by a room, slide along its wall. Already inside a room
     // (e.g. the start), any move is allowed so the dot can get out.
     function move(from, h, meters) {
-      const n = Math.max(1, Math.floor(meters / 0.25));
-      const dx = meters / mpp * Math.sin(rad(h)) / n, dy = -meters / mpp * Math.cos(rad(h)) / n;
+      const n = Math.max(1, Math.floor(meters / 0.25)), [sx, sy] = scale();
+      const dx = meters * sx * Math.sin(rad(h)) / n, dy = -meters * sy * Math.cos(rad(h)) / n;
       let p = from;
       for (let i = 0; i < n; i++) {
         const stuck = !walkable(floor(), p);
@@ -162,20 +214,26 @@ const PDR = (() => {
 
     function leaveRoute(heading) {
       const turnedAway = offMeters >= OFF_ROUTE_M;
-      const replay = turnedAway ? offMeters : overshootPx * mpp;
-      const departPx = turnedAway ? Math.max(0, walkedPx - offMeters / mpp) : walkedPx;
-      free = move(pointAlong(pts(), departPx).p, heading, replay); // redo the off-route part from where it began
+      const back = ppmAt(walkedPx - 1e-6); // px per metre on the piece the dot is on
+      const replay = turnedAway ? offMeters : overshootPx / back;
+      const departPx = turnedAway ? Math.max(0, walkedPx - offMeters * back) : walkedPx;
+      free = move(pointAlong(pts(), departPx).p, snapToAxis(heading), replay); // redo the off-route part from where it began
     }
 
     // One step of `meters`; heading = fused heading in plan degrees, or null when unknown.
+    // Returns { realM, countedM } when a corner closes a leg (feed it to stepLearner), else null.
     function onWalked(meters, heading) {
-      if (!walking || meters <= 0) return;
-      if (free) { if (heading != null) free = move(free, heading, meters); return; }
-      let target = walkedPx + meters / mpp;
+      if (!walking || meters <= 0) return null;
+      // off the route: walk along the corridor axis when the heading is close to one (compass noise)
+      if (free) { if (heading != null) free = move(free, snapToAxis(heading), meters); return null; }
+      let target = walkedPx + meters * ppmAt(walkedPx), leg = null;
       if (heading != null) {
         const turned = wrap(heading - legRef), c = corners[nextCorner];
-        if (c && Math.abs(wrap(turned - c.turn)) <= TURN_TOL && c.dist - walkedPx <= SNAP_M / mpp) {
-          target = c.dist + meters / mpp; // turned at the corner: jump to it and keep going
+        if (c && Math.abs(wrap(turned - c.turn)) <= TURN_TOL && c.dist - walkedPx <= SNAP_M * ppmAt(walkedPx)) {
+          // turned at the corner: the leg since the last corner is done; jump to the corner and keep going
+          if (Number.isFinite(legStartPx)) leg = { realM: metersAlong(legStartPx, c.dist), countedM: legM };
+          legStartPx = c.dist; legM = 0;
+          target = c.dist + meters * ppmAt(c.dist);
           nextCorner++;
           legRef = directionAt(pts(), target) ?? heading;
           offMeters = 0; overshootPx = 0;
@@ -183,13 +241,16 @@ const PDR = (() => {
           if (c && target > c.dist) { overshootPx += target - c.dist; target = c.dist; } // not turned yet: wait at the corner
           if (Math.abs(turned) < 20) legRef += turned * 0.2; // follow the measured heading while walking straight
           offMeters = Math.abs(turned) > OFF_ROUTE_DEG ? offMeters + meters : 0;
-          if (offMeters >= OFF_ROUTE_M || overshootPx * mpp >= OVERSHOOT_M) { walkedPx = target; leaveRoute(heading); return; }
+          if (offMeters >= OFF_ROUTE_M || overshootPx / ppmAt(target - 1e-6) >= OVERSHOOT_M) { walkedPx = target; leaveRoute(heading); return null; }
         }
       } else {
-        // no heading: corners passed blindly must not hold the dot back once a heading shows up
-        while (corners[nextCorner] && corners[nextCorner].dist < target) nextCorner++;
+        // no heading: corners passed blindly must not hold the dot back once a heading shows up.
+        // The leg is then unknown, so the next corner does not teach the step length.
+        while (corners[nextCorner] && corners[nextCorner].dist < target) { nextCorner++; legStartPx = Infinity; }
       }
+      legM += meters;
       walkedPx = target;
+      return leg;
     }
 
     function state() {
@@ -199,11 +260,14 @@ const PDR = (() => {
     }
 
     const lineHeading = () => (walking && !free ? directionAt(pts(), walkedPx) : null);
+    // Direction of the piece the dot is on. While the dot waits at a corner it stays on the old piece,
+    // so a heading-up map turns when the user turns, not before.
+    const courseHeading = () => (walking && !free ? directionAt(pts(), Math.max(0, walkedPx - 1e-6)) : null);
 
     goToStep(0);
-    return { goToStep, onWalked, state, lineHeading };
+    return { goToStep, onWalked, state, lineHeading, courseHeading };
   }
 
-  return { azimuth, wrap, norm, stepDetector, headingFusion, tracker };
+  return { azimuth, wrap, norm, stepDetector, stepLearner, headingFusion, snapToAxis, tracker };
 })();
 if (typeof module === 'object') module.exports = PDR;

@@ -13,17 +13,18 @@ npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.j
 | `server.js` | Server Express: 2 API bên dưới, bật CORS cho mọi nguồn, gắn WebSocket `/live` |
 | `routing.js` | Thuật toán tìm đường A* trên lưới, đi khác tầng qua thang máy hoặc thang bộ |
 | `live.js` | Kênh realtime giữa bệnh nhân và bác sĩ. Trạng thái giữ trong bộ nhớ, mất khi khởi động lại |
-| `data/` | JSON bản đồ tầng 2, tầng 3 |
+| `scale.js` | Tỉ lệ mét từng tầng, theo 2 trục (`pxPerM = [sx, sy]`): lấy `scale.px_per_m` của file tầng, không có thì lấy kích thước tòa nhà đo trên Google Maps (80 x 50 m). Dùng tính số mét của đường đi, gửi cho app trong `assumptions.pxPerM` |
+| `data/` | JSON bản đồ tầng 2, tầng 3, đã ghép chung hệ tọa độ (`register.py` của skill `floorplan-to-json/`). Nguồn: bản chuẩn hóa của Nguyên ở `generate_map_pipeline/runs/hoanmy_thuduc/tang-*_claude/` (2026-10-01), có thêm khóa `you_are_here` (vị trí bảng "Bạn ở đây"). Chạy lại pipeline thì chép lại 2 file này. Thứ tự phòng đổi theo từng lần chạy, nên kiểm tra lại các số phòng ghi cứng (`DEFAULT_FROM`, `DEFAULT_TO` trong `src/web/app.js`, test) |
 | `ANDROID_INTEGRATION.md` | Hướng dẫn app Android (Kotlin) nối vào backend này, đưa cho agent bên repo app |
 
 ## HTTP API
 
 - `GET /api/floors`: tên bệnh viện, danh sách tầng kèm toàn bộ dữ liệu bản đồ.
-- `GET /api/route?from=tang-2:48&to=tang-3:4&pref=any`: tìm đường. `from`, `to` là một phòng, dạng `<mã tầng>:<số thứ tự phòng>`, hoặc một điểm bất kỳ trên sơ đồ, dạng `<mã tầng>@<x>,<y>` (tọa độ pixel trên sơ đồ, ví dụ `tang-2@700,260`). Với điểm, đường đi bắt đầu hoặc kết thúc đúng tại điểm đó. `pref` là `any`, `elevator` hoặc `stair`.
+- `GET /api/route?from=tang-2:40&to=tang-3:1&pref=any`: tìm đường. `from`, `to` là một phòng, dạng `<mã tầng>:<số thứ tự phòng>`, hoặc một điểm bất kỳ trên sơ đồ, dạng `<mã tầng>@<x>,<y>` (tọa độ pixel trên sơ đồ, ví dụ `tang-2@700,260`). Với điểm, đường đi bắt đầu hoặc kết thúc đúng tại điểm đó. `pref` là `any`, `elevator` hoặc `stair`.
 
 ## WebSocket `/live`
 
-Mọi tin nhắn là JSON. Một "điểm" (target) có dạng `{"floor": "tang-2", "id": 48}`, luôn là một phòng. Người dùng ghim một chỗ trên hành lang thì client gửi phòng gần chỗ đó nhất.
+Mọi tin nhắn là JSON. Một "điểm" (target) có dạng `{"floor": "tang-2", "id": 40}`, luôn là một phòng. Người dùng ghim một chỗ trên hành lang thì client gửi phòng gần chỗ đó nhất.
 
 ### Bệnh nhân: `ws://<host>/live?role=patient&id=<mã phiên>`
 

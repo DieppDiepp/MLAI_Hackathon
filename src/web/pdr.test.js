@@ -66,13 +66,55 @@ near(t.state().pos, 0, 0);
 s = walk(t, 1, 180);
 near(s.pos, 0, 10); assert.strictEqual(s.floor, 'f1');
 
+// per-axis scale: x = 20 px/m, y = 10 px/m, so one 0.65 m step = 13 px across, 6.5 px down
+const plan2 = { segments: [{ floor: 'f0', pts: L }], transfer: null, assumptions: { metersPerPx: 1, pxPerM: { f0: [20, 10] } } };
+t = PDR.tracker(plan2, open);
+near(walk(t, 2, 90).pos, 26, 0);
+t = PDR.tracker(plan2, open);
+walk(t, 7, 90);                                  // 91 px, the corner is at 100
+let leg = t.onWalked(STEP, 180);                 // turns within SNAP_M: the leg 0 -> 100 px (5 m) is closed
+assert.ok(leg && Math.abs(leg.realM - 5) < 1e-9 && Math.abs(leg.countedM - 7 * STEP) < 1e-9, JSON.stringify(leg));
+near(t.state().pos, 100, 6.5);
+
+// course heading: stays on the old piece while the dot waits at the corner, turns once the user turns
+t = PDR.tracker(plan(L), open);
+walk(t, 12, 90);
+assert.strictEqual(t.courseHeading(), 90);
+walk(t, 1, 180);
+assert.strictEqual(t.courseHeading(), 180);
+
+// step learner: moves k toward real / counted, ignores short legs, clamps outliers
+const sl = PDR.stepLearner(0.45);
+assert.strictEqual(sl.onLeg(2, 3), false);       // too short
+assert.ok(sl.onLeg(12, 10));                     // the user walked 20% more than counted
+assert.ok(Math.abs(sl.k - 0.45 * Math.sqrt(1.2)) < 1e-9 && sl.legs === 1);
+const k1 = sl.k;
+sl.onLeg(100, 10);                               // absurd leg: ratio clamped to 1.4
+assert.ok(Math.abs(sl.k - k1 * Math.sqrt(1.4)) < 1e-9);
+
 // heading fusion
 const hf = PDR.headingFusion(30);
 assert.strictEqual(hf.update(100, 10), 70);
-assert.ok(Math.abs(hf.update(100, 40) - 98.5) < 1e-9);
+assert.strictEqual(hf.update(100, 40), 85);      // warm-up: offset = mean of the first compass samples (60, 30)
 let h;
 for (let i = 0; i < 200; i++) h = hf.update(130, 40);
-assert.ok(Math.abs(h - 100) < 0.01, `got ${h}`);
+assert.ok(Math.abs(h - 100) < 0.1, `got ${h}`);  // slow on purpose: the compass only nudges
+// magnetic disturbance: the compass swings 60° while the gyro holds still -> dropped, heading stays
+for (let i = 0; i < 10; i++) h = hf.update(190, 40);
+assert.ok(Math.abs(h - 100) < 0.1 && hf.dropped === 10, `got ${h}, dropped ${hf.dropped}`);
+// it keeps disagreeing for RELOCK samples: the gyro drifted, so warm up again from the compass
+for (let i = 0; i < 130; i++) h = hf.update(190, 40);
+assert.ok(Math.abs(h - 160) < 0.5, `got ${h}`);
+
+// corridor axes: close to an axis -> exactly on it
+assert.strictEqual(PDR.snapToAxis(95), 90);
+assert.strictEqual(PDR.snapToAxis(350), 0);
+assert.strictEqual(PDR.snapToAxis(135), 135);
+t = PDR.tracker(plan([[0, 0], [300, 0]]), open);
+walk(t, 2, 90);
+s = walk(t, 7, 180);
+assert.ok(s.offRoute);
+near(walk(t, 1, 170).pos, 20, 80);               // off the route, 170° walks straight down the corridor
 
 // step detector at 50 Hz
 const count = f => {

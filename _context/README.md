@@ -8,6 +8,7 @@ Thư mục này lưu bối cảnh cho người và agent đọc trước khi là
 |---|---|
 | `00_competition/` | Đề thi (Challenge Brief) và ý tưởng gốc của team (Tasco Map) |
 | `01_product/cau_hoi_phan_bien.md` | Câu hỏi BTC dễ hỏi và cách trả lời |
+| `01_product/pitch_dinh_vi.md` | Điểm nói khi pitch phần định vị, dẫn đường (lọc la bàn, tự học bước, xoay bản đồ...), ghi rõ đã làm, mô phỏng hay lộ trình |
 | `01_product/submission/` | Bản draft ý tưởng và kế hoạch tiếp theo đã nộp BTC (docx) |
 | `02_decisions/decisions.md` | Các quyết định đã chốt (D1 đến D14) và việc chưa chốt |
 | `03_features/navigation/spec.md` | Tính năng dẫn đường: ghim vị trí, tìm đường nhiều tầng, chuỗi bước |

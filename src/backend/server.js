@@ -5,12 +5,12 @@ const fs = require('fs');
 const express = require('express');
 const { createRouter } = require('./routing');
 const { attachLive } = require('./live');
+const { pxPerM, polylineMeters } = require('./scale');
 
 const PORT = process.env.PORT || 3000;
 
-// Floor JSON has no real scale yet (px_per_m is still open in io_spec.md).
-// Rough assumption until it does: 1 plan pixel ~ 0.08 m.
-const METERS_PER_PX = 0.08;
+// Meter scale: per floor and per axis, see scale.js (Google Maps building size until the survey adds
+// `scale.px_per_m` to the floor files).
 const WALK_SPEED_MPS = 1.1;     // average walking speed in m/s
 const FLOOR_CHANGE_SEC = 40;    // waiting for and riding an elevator / taking the stairs
 
@@ -24,7 +24,8 @@ const FLOORS = [
 ].map(f => ({
   ...f,
   data: f.file ? JSON.parse(fs.readFileSync(path.join(__dirname, 'data', f.file), 'utf8')) : null
-}));
+})).map(f => ({ ...f, pxPerM: f.data ? pxPerM(f.data) : null }));
+const scaleOf = id => FLOORS.find(f => f.id === id).pxPerM;
 
 const router = createRouter(FLOORS);
 const app = express();
@@ -40,7 +41,7 @@ app.get('/api/floors', (req, res) => {
   });
 });
 
-// Parse "tang-2:48" (a room) into { floor, id }, or "tang-2@512,300" (a spot on the plan, in plan pixels)
+// Parse "tang-2:40" (a room) into { floor, id }, or "tang-2@512,300" (a spot on the plan, in plan pixels)
 // into { floor, x, y }. Returns null when the floor, room or spot does not exist.
 function parseTarget(value) {
   const room = /^([\w-]+):(\d+)$/.exec(value || ''), spot = /^([\w-]+)@(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(value || '');
@@ -51,31 +52,39 @@ function parseTarget(value) {
   return x <= floor.data.width && y <= floor.data.height ? { floor: floor.id, x, y } : null;
 }
 
-// GET /api/route?from=tang-2:48&to=tang-3:4&pref=any|elevator|stair
+// GET /api/route?from=tang-2:40&to=tang-3:1&pref=any|elevator|stair
 app.get('/api/route', (req, res) => {
   const from = parseTarget(req.query.from);
   const to = parseTarget(req.query.to);
   const pref = ['any', 'elevator', 'stair'].includes(req.query.pref) ? req.query.pref : 'any';
-  if (!from || !to) return res.status(400).json({ error: 'bad-request', message: 'from/to must look like tang-2:48 (room) or tang-2@512,300 (spot)' });
+  if (!from || !to) return res.status(400).json({ error: 'bad-request', message: 'from/to must look like tang-2:40 (room) or tang-2@512,300 (spot)' });
 
   const t0 = Date.now();
   const r = router.route(from, to, pref);
   if (r.error) return res.json({ error: r.error });
 
-  const meters = r.length * METERS_PER_PX;
+  const segments = r.segments.map(s => ({
+    floor: s.floor,
+    meters: Math.round(polylineMeters(s.pts, scaleOf(s.floor))),
+    pts: s.pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10])
+  }));
+  const meters = segments.reduce((sum, s) => sum + s.meters, 0);
   const transfers = r.transfer ? 1 : 0;
+  // pxPerM: [px per metre along x, along y] for each floor of the route. metersPerPx: one average number,
+  // kept for clients that do not read pxPerM yet.
+  const scales = Object.fromEntries(segments.map(s => [s.floor, scaleOf(s.floor)]));
+  const [sx, sy] = scaleOf(segments[0].floor);
   res.json({
     from, to, pref,
-    meters: Math.round(meters),
+    meters,
     minutes: Math.max(1, Math.ceil((meters / WALK_SPEED_MPS + transfers * FLOOR_CHANGE_SEC) / 60)),
-    segments: r.segments.map(s => ({
-      floor: s.floor,
-      meters: Math.round(s.length * METERS_PER_PX),
-      pts: s.pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10])
-    })),
+    segments,
     transfer: r.transfer,
-    // shared with the client so "remaining time" during navigation uses the same numbers
-    assumptions: { metersPerPx: METERS_PER_PX, walkSpeedMps: WALK_SPEED_MPS, floorChangeSec: FLOOR_CHANGE_SEC },
+    // shared with the client so "remaining time" and the blue dot use the same numbers
+    assumptions: {
+      metersPerPx: Math.round(2 / (sx + sy) * 1e4) / 1e4, pxPerM: scales,
+      walkSpeedMps: WALK_SPEED_MPS, floorChangeSec: FLOOR_CHANGE_SEC
+    },
     computeMs: Date.now() - t0
   });
 });
