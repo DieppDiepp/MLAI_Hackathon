@@ -12,7 +12,7 @@ const ISO = { tilt: 56, spin: -32 };
 const DEFAULT_FROM = { floor: 'tang-2', id: 48 };   // "Quầy đăng ký khám" (registration desk)
 const DEFAULT_TO = { floor: 'tang-3', id: 4 };
 // Indoor positioning (pdr.js). Two knobs to measure on site with the "📡" line of the directions panel:
-const PLAN_NORTH_DEG = 0;   // KNOB: compass reading when facing the TOP of the plan (as drawn on a desktop screen)
+const PLAN_NORTH_DEG = 300; // KNOB: compass reading when facing the TOP of the plan (as drawn on a desktop screen). Measured at Hoan My Thu Duc, 2026-10-03
 const STEP_K = 0.45;        // KNOB: step length = STEP_K * (acceleration swing)^0.25 metres
 const REROUTE_EVERY_M = 10, REROUTE_PAUSE_MS = 2000, REROUTE_MIN_GAP_MS = 5000; // off-route: when to ask a new route
 
