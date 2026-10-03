@@ -744,7 +744,8 @@ const walkable = (id, p) => insideFrame(id, p) && !floorOf(id).data.rooms.some(r
 function pdrStart() { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; }
 const pdrText = () => `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`
   + (S.walked.n ? ` · ~${(S.walked.m / S.walked.n).toFixed(2)} m/${T('bước', 'step')}` : '')
-  + ` · k ${learner.k.toFixed(2)}${learner.legs ? ` (${T('học', 'learned')} ${learner.legs})` : ''}`;
+  + ` · k ${learner.k.toFixed(2)}${learner.legs ? ` (${T('học', 'learned')} ${learner.legs})` : ''}`
+  + (fusion.dropped ? ` · ${T('lọc nhiễu từ', 'magnetic noise dropped')} ${fusion.dropped}` : '');
 function showPdrText() { const n = $('pdr-line'); if (n) n.textContent = pdrText(); }
 
 // iOS asks for permission, only inside a click. Denied: directions still work, the dot stays at the start.

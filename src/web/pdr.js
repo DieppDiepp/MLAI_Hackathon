@@ -83,25 +83,40 @@ const PDR = (() => {
     };
   }
 
-  // Gyro yaw (smooth, relative) + compass (absolute, noisy): heading = yaw + offset, offset pulled slowly
-  // toward the compass, and toward the route line while the user walks along it.
-  // planNorth = compass reading when facing the TOP of the plan (measured on site).
+  // Gyro yaw (smooth, relative) + compass (absolute, noisy): heading = yaw + offset. Indoors the compass is
+  // bent by steel and machines (13 to 96 µT measured on site, Earth is ~40), so it is filtered three ways:
+  //  1. warm-up: the first WARMUP compass samples are averaged to set the offset fast;
+  //  2. then the compass only nudges the offset (COMPASS_GAIN), the route line does most of the work (alignTo);
+  //  3. gate: a compass sample that disagrees with the gyro by more than GATE_DEG is a magnetic disturbance
+  //     (the compass turned, the gyro did not) and is dropped. If it keeps disagreeing for RELOCK samples,
+  //     the gyro is the one that drifted: warm up again from the compass.
+  // update() is called at ~4 Hz. planNorth = compass reading when facing the TOP of the plan (measured on site).
   function headingFusion(planNorth) {
-    const COMPASS_GAIN = 0.05, ROUTE_GAIN = 0.1;
-    let offset = null;
+    const WARMUP = 8, COMPASS_GAIN = 0.02, GATE_DEG = 25, RELOCK = 120, ROUTE_GAIN = 0.1; // RELOCK: 30 s at 4 Hz; phone gyros drift only a few degrees per minute
+    let offset = null, n = 0, disagree = 0, dropped = 0;
     return {
       update(compass, yaw) {
         if (yaw == null) return compass == null ? null : norm(compass - planNorth);
         if (compass != null) {
-          const target = wrap(compass - planNorth - yaw);
-          offset = offset == null ? target : offset + wrap(target - offset) * COMPASS_GAIN;
+          const target = wrap(compass - planNorth - yaw), err = offset == null ? 0 : wrap(target - offset);
+          if (offset == null || n < WARMUP) { n++; offset = (offset ?? target) + err / n; disagree = 0; }
+          else if (Math.abs(err) > GATE_DEG) { dropped++; if (++disagree >= RELOCK) { n = 0; disagree = 0; } }
+          else { offset += err * COMPASS_GAIN; disagree = 0; }
         }
         return offset == null ? null : norm(yaw + offset);
       },
       alignTo(lineDeg, yaw) {
         if (yaw != null && offset != null) offset += wrap(lineDeg - yaw - offset) * ROUTE_GAIN;
-      }
+      },
+      get dropped() { return dropped; } // compass samples thrown away as disturbances (shown in the 📡 line)
     };
+  }
+
+  // Corridors of a floor plan run along its x and y axes. Within AXIS_SNAP_DEG of one, walk exactly along it.
+  const AXIS_SNAP_DEG = 20;
+  function snapToAxis(h) {
+    const a = Math.round(h / 90) * 90;
+    return Math.abs(wrap(h - a)) <= AXIS_SNAP_DEG ? norm(a) : h;
   }
 
   // ---------------------------------------------------------------- route geometry
@@ -202,14 +217,15 @@ const PDR = (() => {
       const back = ppmAt(walkedPx - 1e-6); // px per metre on the piece the dot is on
       const replay = turnedAway ? offMeters : overshootPx / back;
       const departPx = turnedAway ? Math.max(0, walkedPx - offMeters * back) : walkedPx;
-      free = move(pointAlong(pts(), departPx).p, heading, replay); // redo the off-route part from where it began
+      free = move(pointAlong(pts(), departPx).p, snapToAxis(heading), replay); // redo the off-route part from where it began
     }
 
     // One step of `meters`; heading = fused heading in plan degrees, or null when unknown.
     // Returns { realM, countedM } when a corner closes a leg (feed it to stepLearner), else null.
     function onWalked(meters, heading) {
       if (!walking || meters <= 0) return null;
-      if (free) { if (heading != null) free = move(free, heading, meters); return null; }
+      // off the route: walk along the corridor axis when the heading is close to one (compass noise)
+      if (free) { if (heading != null) free = move(free, snapToAxis(heading), meters); return null; }
       let target = walkedPx + meters * ppmAt(walkedPx), leg = null;
       if (heading != null) {
         const turned = wrap(heading - legRef), c = corners[nextCorner];
@@ -252,6 +268,6 @@ const PDR = (() => {
     return { goToStep, onWalked, state, lineHeading, courseHeading };
   }
 
-  return { azimuth, wrap, norm, stepDetector, stepLearner, headingFusion, tracker };
+  return { azimuth, wrap, norm, stepDetector, stepLearner, headingFusion, snapToAxis, tracker };
 })();
 if (typeof module === 'object') module.exports = PDR;
