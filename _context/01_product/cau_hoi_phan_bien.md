@@ -55,4 +55,6 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Bác sĩ thấy bệnh nhân ở đâu? | Đúng chỗ chấm xanh trên máy bệnh nhân (`pos`): đang chỉ đường thì là vị trí tính từ bước chân, chưa chỉ đường thì là điểm xuất phát. Ghi rõ là ước lượng. Máy không có cảm biến thì chấm đứng ở điểm đầu tuyến |
 | Theo dõi vị trí có xâm phạm riêng tư không? | Không thu tên, số điện thoại. Mỗi phiên là một mã ngẫu nhiên, mất khi đóng tab. Server không lưu xuống đĩa. Bản thật cần hỏi đồng ý trước khi gửi vị trí và cần đăng nhập cho trang CRM |
 | Mất mạng đúng lúc bấm "Tôi bị lạc"? | App tự kết nối lại sau 2 giây và gửi lại yêu cầu. Yêu cầu đang mở được server giữ lại kể cả khi bệnh nhân mất kết nối |
+| Bệnh viện đổi tên hay đổi chức năng phòng thì sao? | Nhân viên bấm vào phòng trên trang CRM, sửa tên, lưu. Không cần số hóa lại sơ đồ. Bản đồ cập nhật cho bệnh nhân ở lần mở app sau. Tên gốc vẫn giữ, khôi phục được bằng một nút |
+| Ai cũng sửa được tên phòng à? | Bản demo chưa có đăng nhập. Bản thật cần tài khoản nhân viên và lưu lịch sử ai sửa gì |
 | Nhiều bác sĩ cùng nhận một yêu cầu? | Người bấm "Tôi đang tới" đầu tiên chuyển yêu cầu sang trạng thái đang xử lý. Mọi bác sĩ thấy ngay trạng thái mới |

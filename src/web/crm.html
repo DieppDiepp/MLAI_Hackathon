@@ -21,7 +21,17 @@
     .tabs button.on { background: var(--blue); color: #fff; }
     .tabs .badge { background: var(--red); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 700; }
     .mapbox svg { flex: 1; min-height: 0; width: 100%; }
-    .room { stroke: #fff; stroke-width: 2; }
+    .room { stroke: #fff; stroke-width: 2; cursor: pointer; }
+    .room:hover { stroke: var(--blue); stroke-width: 4; }
+    #edit { border: 0; border-radius: 16px; padding: 20px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+    #edit::backdrop { background: rgba(0,0,0,.35); }
+    #edit form { display: flex; flex-direction: column; gap: 12px; }
+    #edit h2 { margin: 0; font-size: 18px; }
+    #edit label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-2); }
+    #edit input { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--ink); }
+    #edit .err { color: var(--red-ink); font-size: 14px; margin: 0; }
+    #edit .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    #edit .btn { height: 40px; font-size: 14px; }
     .room-name { font-family: Roboto, sans-serif; font-weight: 500; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
     .room-name.area { fill: var(--muted); font-weight: 700; letter-spacing: .3px; }
     .pin { cursor: pointer; }
@@ -65,12 +75,27 @@
       <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
     </div>
   </div>
+  <dialog id="edit">
+    <form>
+      <h2>Sửa tên phòng</h2>
+      <small id="edit-where" style="color:var(--muted)"></small>
+      <label>Tên tiếng Việt <input name="name" required maxlength="120"></label>
+      <label>Tên tiếng Anh (bỏ trống nếu không có) <input name="name_en" maxlength="120"></label>
+      <p class="err" id="edit-err"></p>
+      <div class="row">
+        <button type="submit" value="reset" class="btn btn-outline" formnovalidate>Khôi phục tên gốc</button>
+        <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Hủy</button>
+        <button type="submit" value="save" class="btn btn-primary">Lưu</button>
+      </div>
+    </form>
+  </dialog>
   <script src="config.js"></script>
   <script src="names.js"></script>
   <script>
   'use strict';
   // Doctor view: every patient using the map as a dot on the floor plan, plus a list.
   // Lost patients ("I am lost", see live.js) pulse red on the map and sit on top of the list.
+  // Clicking a room opens a form to rename it (PUT /api/rooms/<floor>/<id>/name, see backend rooms.js).
   const patients = new Map();
   let floors = [], ws = null;
   let cur = null;       // floor shown on the map
@@ -168,7 +193,7 @@
     if (!f || !f.data) { svg.innerHTML = ''; return; }
     const fr = f.data.frame, pad = 30;
     svg.setAttribute('viewBox', `${fr[0] - pad} ${fr[1] - pad} ${fr[2] - fr[0] + 2 * pad} ${fr[3] - fr[1] + 2 * pad}`);
-    const rooms = f.data.rooms.map(r => `<polygon class="room" points="${r.polygon.map(p => p.join(',')).join(' ')}" style="fill:${esc(r.color || '#cfe0e8')}"><title>${esc(r.name)}</title></polygon>`);
+    const rooms = f.data.rooms.map((r, i) => `<polygon class="room" data-room="${i}" points="${r.polygon.map(p => p.join(',')).join(' ')}" style="fill:${esc(r.color || '#cfe0e8')}"><title>${esc(r.name)}</title></polygon>`);
 
     // ponytail: patients at the same landmark are fanned out in a small circle so dots do not hide each other.
     const seen = {};
@@ -225,9 +250,41 @@
     if (pick) {
       select(pick.dataset.pid);
       if (pick.tagName === 'g') { const card = document.querySelector(`.card[data-pid="${CSS.escape(pick.dataset.pid)}"]`); if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      return;
     }
+    const room = e.target.closest('[data-room]');
+    if (room) openEdit(cur, Number(room.dataset.room));
   });
   setInterval(render, 15000); // keep "x minutes ago" fresh
+
+  // Rename a room. The new name shows here right away; patient maps get it on their next page load.
+  const edit = document.getElementById('edit'), form = edit.querySelector('form');
+  let editing = null; // { floor, id }
+  function openEdit(floor, id) {
+    const r = floorOf(floor).data.rooms[id];
+    editing = { floor, id };
+    form.name.value = r.name || '';
+    form.name_en.value = r.name_en || '';
+    document.getElementById('edit-where').textContent = `${floorOf(floor).name} · phòng số ${id}`;
+    document.getElementById('edit-err').textContent = '';
+    edit.showModal();
+  }
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const reset = e.submitter && e.submitter.value === 'reset';
+    const { floor, id } = editing, err = document.getElementById('edit-err');
+    try {
+      const res = await fetch(`${API_BASE}/api/rooms/${encodeURIComponent(floor)}/${id}/name`, reset ? { method: 'DELETE' } : {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: form.name.value, name_en: form.name_en.value })
+      });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error === 'name-required' ? 'Tên tiếng Việt không được để trống.' : 'Không tìm thấy phòng.');
+      floorOf(floor).data.rooms[id] = out.room;
+      edit.close();
+      render();
+    } catch (x) { err.textContent = x instanceof TypeError ? 'Không gửi được, kiểm tra kết nối.' : x.message; }
+  });
 
   // Floor plans come from the same backend data as the patient map.
   fetch(API_BASE + '/api/floors').then(r => r.json()).then(res => { floors = res.floors.sort((a, b) => a.level - b.level); })

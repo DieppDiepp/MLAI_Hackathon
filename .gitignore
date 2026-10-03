@@ -33,3 +33,7 @@ venv/
 Thumbs.db
 
 node_modules/
+
+# Tên phòng sửa từ CRM, chỉ nằm trên server (src/backend/rooms.js)
+src/backend/data/overrides.json
+src/backend/data/overrides.json.tmp

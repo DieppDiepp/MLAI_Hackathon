@@ -6,6 +6,7 @@ const express = require('express');
 const { createRouter } = require('./routing');
 const { attachLive } = require('./live');
 const { pxPerM, polylineMeters } = require('./scale');
+const { createRooms } = require('./rooms');
 
 const PORT = process.env.PORT || 3000;
 
@@ -33,10 +34,16 @@ const FLOORS = fs.readdirSync(DATA_DIR)
 const scaleOf = id => FLOORS.find(f => f.id === id).pxPerM;
 
 const router = createRouter(FLOORS);
+// Room renames from the CRM, kept outside the floor files (see rooms.js).
+const rooms = createRooms(FLOORS, path.join(DATA_DIR, 'overrides.json'));
 const app = express();
 
-// Clients (web in src/web, Android app) live on other origins. The API is public and read-only.
-app.use((req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next(); });
+// Clients (web in src/web, Android app) live on other origins. The API is public; only room names are writable.
+app.use((req, res, next) => {
+  res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' });
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 
 // All floors with their full map data. The client draws from this.
 app.get('/api/floors', (req, res) => {
@@ -93,6 +100,13 @@ app.get('/api/route', (req, res) => {
     computeMs: Date.now() - t0
   });
 });
+
+// PUT /api/rooms/tang-2/40/name  {"name":"Phòng siêu âm","name_en":"Ultrasound"}: rename a room.
+// DELETE /api/rooms/tang-2/40/name: back to the name in the floor file. Both return the updated room.
+const sendRoom = (res, r) => (r.error ? res.status(r.error === 'not-found' ? 404 : 400).json(r) : res.json(r));
+app.put('/api/rooms/:floor/:id/name', express.json({ limit: '4kb' }), (req, res) =>
+  sendRoom(res, rooms.rename(req.params.floor, Number(req.params.id), req.body)));
+app.delete('/api/rooms/:floor/:id/name', (req, res) => sendRoom(res, rooms.reset(req.params.floor, Number(req.params.id))));
 
 const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live`));
 attachLive(server);
