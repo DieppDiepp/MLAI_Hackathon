@@ -6,7 +6,9 @@ requires-python = ">=3.13"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.3",
+    "opencv-python-headless>=5.0.0.93",
     "pandas>=3.0.6",
+    "pillow-heif>=1.8.0",
     "scipy>=1.18.1",
 ]
 

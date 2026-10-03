@@ -1,0 +1,17 @@
+{
+  "hospital_id": "hoanmy_thuduc",
+  "hospital_name": "Bệnh viện Hoàn Mỹ Thủ Đức",
+  "codex": {
+    "crop": {"model": "gpt-5.6-luna", "effort": "low"},
+    "generate": {"model": "gpt-5.6-terra", "effort": "medium"},
+    "verify": {"model": "gpt-6-luna", "effort": "medium"}
+  },
+  "floors": {
+    "tang-2": {
+      "floor_name": "Tầng 2",
+      "photo": "data/hoanmy_thuduc/inbox/T2/IMG_2582.jpg",
+      "max_width": 2000,
+      "scale_refs": []
+    }
+  }
+}
