@@ -14,19 +14,19 @@ const router = createRouter([
 const spot = { floor: 'tang-2', x: 700, y: 260 }; // corridor on floor 2
 
 test('spot to room on the same floor starts exactly at the spot', () => {
-  const r = router.route(spot, { floor: 'tang-2', id: 48 });
+  const r = router.route(spot, { floor: 'tang-2', id: 40 });
   assert.ok(!r.error, r.error);
   assert.deepStrictEqual(r.segments[0].pts[0], [700, 260]);
 });
 
 test('spot to room on another floor goes through a shaft', () => {
-  const r = router.route(spot, { floor: 'tang-3', id: 4 });
+  const r = router.route(spot, { floor: 'tang-3', id: 1 });
   assert.ok(!r.error, r.error);
   assert.ok(r.transfer);
 });
 
 test('room to spot ends exactly at the spot', () => {
-  const r = router.route({ floor: 'tang-2', id: 48 }, spot);
+  const r = router.route({ floor: 'tang-2', id: 40 }, spot);
   const pts = r.segments[0].pts;
   assert.deepStrictEqual(pts[pts.length - 1], [700, 260]);
 });

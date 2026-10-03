@@ -40,7 +40,7 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 | C2 | Chạm hành lang (chỗ không phải phòng) | Ghim điểm `{floor, x, y}`. Thẻ "Vị trí đã chọn", ghi "Gần `<phòng gần nhất>`". Hai nút "Tôi đang ở đây" và "Đến đây". Chạm ngoài `frame` thì đóng thẻ |
 | C3 | Tìm kiếm | Ô "Bạn muốn đến đâu?" (chọn điểm đến) hoặc "Bạn đang ở đâu?" (chọn điểm đi). Tìm không dấu trên cả tên tiếng Việt và tiếng Anh: gõ "phong kham" ra "PHÒNG KHÁM". Tên bắt đầu bằng từ khóa xếp lên trước. Tối đa 60 kết quả. Ô trống thì hiện mọi phòng (trừ ô thang). Mỗi dòng: biểu tượng, tên, tên phụ, tầng. Bấm Enter thì chọn kết quả đầu |
 | C4 | Nút tìm nhanh | 5 nút dưới ô tìm: Thang máy (`thang may`), Vệ sinh (`ve sinh`), Khám (`kham`), Quầy (`quay`), Cách ly (`cach ly`). Bấm thì điền từ khóa vào ô tìm |
-| C5 | Điểm đi mặc định | Người dùng chọn điểm đến mà chưa có điểm đi thì điểm đi là Quầy đăng ký khám, `tang-2:48`. Chọn điểm đến trùng điểm đi mặc định thì mở ô tìm điểm đi |
+| C5 | Điểm đi mặc định | Người dùng chọn điểm đến mà chưa có điểm đi thì điểm đi là Quầy đăng ký khám, `tang-2:40`. Chọn điểm đến trùng điểm đi mặc định thì mở ô tìm điểm đi |
 
 ### Đường đi
 
@@ -90,7 +90,7 @@ const val WS_BASE = "wss://45-128-222-24.sslip.io"
 | Dùng cho | URL |
 |---|---|
 | Dữ liệu bản đồ | `https://45-128-222-24.sslip.io/api/floors` |
-| Tìm đường | `https://45-128-222-24.sslip.io/api/route?from=tang-2:48&to=tang-3:4&pref=any` |
+| Tìm đường | `https://45-128-222-24.sslip.io/api/route?from=tang-2:40&to=tang-3:1&pref=any` |
 | Realtime | `wss://45-128-222-24.sslip.io/live?role=patient&id=<mã phiên>` |
 | Trang CRM bác sĩ (để kiểm tra) | https://45-128-222-24.sslip.io/crm.html |
 | Bản web cho bệnh nhân (để so sánh) | https://45-128-222-24.sslip.io |
@@ -118,14 +118,14 @@ Gọi một lần khi mở app. Dùng dữ liệu này để vẽ bản đồ, t
     { "id": "tang-1", "level": 1, "name": "Tầng 1", "name_en": "Floor 1", "data": null },
     { "id": "tang-2", "level": 2, "name": "Tầng 2", "name_en": "Floor 2",
       "data": {
-        "floor_id": "tang-2", "width": 1795, "height": 734,
+        "floor_id": "tang-2", "width": 2121, "height": 859,
         "rooms": [
           { "id": 3, "name": "THANG BỘ 2", "name_en": "STAIRCASE 2", "kind": "stair", "link": "stair-2",
-            "color": "#e89a3c", "text_color": "#222222",
-            "polygon": [[562,123],[646,123],[646,161],[562,161]] },
-          { "id": 48, "name": "QUẦY ĐĂNG KÝ KHÁM", "name_en": "RECEPTION",
-            "color": "#e8c3cf", "text_color": "#222222",
-            "polygon": [[1570,296],[1670,296],[1670,325],[1570,325]] }
+            "color": "#9f713a", "text_color": "#ffffff",
+            "polygon": [[644,141],[753,141],[753,188],[644,188]] },
+          { "id": 40, "name": "QUẦY ĐĂNG KÝ KHÁM", "name_en": "RECEPTION",
+            "color": "#9b8588", "text_color": "#ffffff",
+            "polygon": [[1864,349],[1991,349],[1991,385],[1864,385]] }
         ],
         "labels": [
           { "name": "SẢNH THÂN NHÂN THEO DÕI CA MỔ", "name_en": "OPERATING THEATRE WAITING ROOM",
@@ -159,37 +159,40 @@ Một **điểm** có 2 dạng:
 
 | Dạng | Ví dụ | Khi nào |
 |---|---|---|
-| `<mã tầng>:<mã phòng>` | `tang-2:48` | Người dùng chọn một phòng |
+| `<mã tầng>:<mã phòng>` | `tang-2:40` | Người dùng chọn một phòng |
 | `<mã tầng>@<x>,<y>` | `tang-2@700,260` | Người dùng ghim một chỗ trên sơ đồ, hoặc dùng vị trí hiện tại của người dùng |
 
 `pref`: `any` (mặc định), `elevator` (chỉ đi thang máy), `stair` (chỉ đi thang bộ).
 
 Dùng `HttpUrl.Builder().addQueryParameter(...)` để mã hóa tham số.
 
-Kết quả thật khi gọi `from=tang-2:48&to=tang-3:4`:
+Kết quả thật khi gọi `from=tang-2:40&to=tang-3:1`:
 
 ```json
 {
-  "from": { "floor": "tang-2", "id": 48 },
-  "to": { "floor": "tang-3", "id": 4 },
+  "from": { "floor": "tang-2", "id": 40 },
+  "to": { "floor": "tang-3", "id": 1 },
   "pref": "any",
-  "meters": 87,
+  "meters": 53,
   "minutes": 2,
   "segments": [
-    { "floor": "tang-2", "meters": 27, "pts": [[1558,298],[1430,278],[1222,278]] },
-    { "floor": "tang-3", "meters": 60, "pts": [[1138,274],[386,242]] }
+    { "floor": "tang-2", "meters": 17, "pts": [[1854,346],[1702,326],[1446,326]] },
+    { "floor": "tang-3", "meters": 36, "pts": [[1346,334],[434,298]] }
   ],
   "transfer": { "link": "stair-1", "kind": "stair",
-                "a": { "floor": "tang-2", "id": 44 }, "b": { "floor": "tang-3", "id": 23 } },
-  "assumptions": { "metersPerPx": 0.08, "walkSpeedMps": 1.1, "floorChangeSec": 40 },
-  "computeMs": 188
+                "a": { "floor": "tang-2", "id": 36 }, "b": { "floor": "tang-3", "id": 23 } },
+  "assumptions": { "metersPerPx": 0.0512, "pxPerM": { "tang-2": [23.51, 15.56], "tang-3": [25.46, 14.04] },
+                   "walkSpeedMps": 1.1, "floorChangeSec": 40 },
+  "computeMs": 273
 }
 ```
 
 - `segments`: 1 đoạn nếu cùng tầng, 2 đoạn nếu khác tầng. `pts` là đường gấp khúc, pixel trên sơ đồ tầng đó. Vẽ nối các điểm.
 - `transfer`: `null` nếu cùng tầng. Khác tầng thì cho biết loại thang (`kind`), ô thang ở tầng đi (`a`) và ở tầng đến (`b`).
 - `meters`, `minutes`: tổng quãng đường và thời gian. Hiện thẳng, không tự tính lại.
-- `assumptions`: tỉ lệ và tốc độ server đang dùng. `metersPerPx = 0.08` nghĩa là 1 pixel khoảng 0,08 m. App dùng đúng các số này khi đổi pixel sang mét.
+- `assumptions`: tỉ lệ và tốc độ server đang dùng. App dùng đúng các số này khi đổi pixel sang mét.
+  - `pxPerM[tầng] = [sx, sy]`: số pixel cho 1 mét theo trục ngang và trục dọc của tầng đó. Bảng sơ đồ không đúng tỉ lệ nên 2 trục khác nhau. Đi 1 m theo hướng `heading` thì dịch `sx * sin(heading)` px ngang và `sy * cos(heading)` px dọc.
+  - `metersPerPx`: một số trung bình, chỉ giữ cho app chưa đọc `pxPerM`. Có `pxPerM` thì dùng `pxPerM`.
 
 ### Các bước chỉ đường
 
@@ -249,16 +252,16 @@ App đã có phần đếm bước và hướng. Nối phần đó với bản �
 2. **Mỗi bước chân** (cảm biến `Sensor.TYPE_STEP_DETECTOR`, hoặc cách đếm app đang có), dịch vị trí đi một bước theo `heading`:
    ```kotlin
    // heading in plan degrees: 0 = up, 90 = right, clockwise. Plan y grows downward.
-   val px = stepLengthM / metersPerPx
-   x += px * sin(Math.toRadians(heading))
-   y -= px * cos(Math.toRadians(heading))
+   // (sx, sy) = assumptions.pxPerM[floor]: plan px per metre along x and along y
+   x += stepLengthM * sx * sin(Math.toRadians(heading))
+   y -= stepLengthM * sy * cos(Math.toRadians(heading))
    ```
 3. **Đổi độ la bàn sang độ trên sơ đồ:** `heading = (compassDeg - northDeg + 360) % 360`. `northDeg` là độ la bàn ứng với hướng "lên trên" của sơ đồ tầng đó. Dữ liệu bản đồ **chưa có** số này, nên app tự hiệu chỉnh: khi người dùng bắt đầu đi theo đoạn đầu của đường, lấy độ la bàn trung bình của vài bước đầu, trừ đi hướng của đoạn đó trên sơ đồ. Kết quả là `northDeg`. Lưu theo từng tầng.
    Hướng của đoạn từ điểm `(x1,y1)` tới `(x2,y2)` trên sơ đồ: `(Math.toDegrees(atan2(x2 - x1, -(y2 - y1))) + 360) % 360`.
 4. **Làm tròn hướng theo hành lang:** hành lang bệnh viện phần lớn vuông góc với nhau. Nếu `heading` lệch dưới khoảng 20 độ so với một trong 4 hướng 0, 90, 180, 270 thì làm tròn về hướng đó. Team đã thử: sai số sau một vòng đi giảm từ 10,8 m còn 4,1 m.
 5. **Bám đường:** đang dẫn đường thì kéo vị trí về điểm gần nhất trên `pts` của đoạn hiện tại, nếu cách đường dưới khoảng 3 m (khoảng 40 px). Cách xa hơn khoảng 5 m (khoảng 60 px) thì coi là đi lệch: gọi lại `/api/route` với `from=<tầng>@<x>,<y>` là vị trí hiện tại. Giữa hai lần gọi lại, chờ ít nhất 5 giây.
 6. **Chốt vị trí ở mốc:** khi người dùng tới thang hoặc bấm sang bước tiếp, đặt vị trí đúng vào mốc đó. Sai số cộng dồn bị xóa ở đây. Đổi tầng thì vị trí mới là `segments[1].pts[0]`, tầng mới là `segments[1].floor`.
-7. **Chiều dài bước khác nhau mỗi người:** mặc định 0,65 m. Mỗi lần chốt ở mốc, app biết quãng đường thật (độ dài đoạn vừa đi, đổi ra mét bằng `metersPerPx`) và số bước đã đếm. Chia ra chiều dài bước mới, lấy trung bình với giá trị cũ. Lưu vào SharedPreferences.
+7. **Chiều dài bước khác nhau mỗi người:** mặc định 0,65 m. Mỗi lần chốt ở mốc, app biết quãng đường thật (độ dài đoạn vừa đi, đổi ra mét bằng `pxPerM`) và số bước đã đếm. Chia ra chiều dài bước mới, lấy trung bình với giá trị cũ. Lưu vào SharedPreferences. Bản web làm đúng như vậy ở mỗi khúc cua (`PDR.stepLearner` trong `src/web/pdr.js`).
 
 ### Giới hạn, nói rõ khi demo
 
@@ -285,7 +288,7 @@ wss://45-128-222-24.sslip.io/live?role=patient&id=<mã phiên>
 ```json
 {
   "type": "state",
-  "from": { "floor": "tang-2", "id": 48 },
+  "from": { "floor": "tang-2", "id": 40 },
   "to": { "floor": "tang-3", "id": 4 },
   "at": { "floor": "tang-2", "id": 31 },
   "pos": { "floor": "tang-2", "x": 1430, "y": 278 },
@@ -425,7 +428,7 @@ class LiveClient(
 
 ## 10. Kiểm tra
 
-1. Mở https://45-128-222-24.sslip.io/api/route?from=tang-2:48&to=tang-3:4 trên trình duyệt. Gọi cùng tham số trong app, kết quả phải giống.
+1. Mở https://45-128-222-24.sslip.io/api/route?from=tang-2:40&to=tang-3:1 trên trình duyệt. Gọi cùng tham số trong app, kết quả phải giống.
 2. Mở https://45-128-222-24.sslip.io/crm.html trên máy tính, để bên cạnh.
 3. Trên app, chọn điểm đi, điểm đến, bắt đầu đi. CRM phải hiện bệnh nhân, chấm di chuyển theo người cầm điện thoại sau mỗi vài bước.
 4. Đi một vòng hành lang rồi về chỗ cũ. Chấm trên CRM phải về gần điểm đầu.

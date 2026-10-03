@@ -9,11 +9,14 @@ const DUR = 900;            // 3D <-> 2D transition length, ms
 const EASE = 'cubic-bezier(.6,0,.2,1)';
 const PAD = 18;             // floor plate margin around the drawing
 const ISO = { tilt: 56, spin: -32 };
-const DEFAULT_FROM = { floor: 'tang-2', id: 48 };   // "Quầy đăng ký khám" (registration desk)
-const DEFAULT_TO = { floor: 'tang-3', id: 4 };
+const DEFAULT_FROM = { floor: 'tang-2', id: 40 };   // "Quầy đăng ký khám" (registration desk)
+const DEFAULT_TO = { floor: 'tang-3', id: 1 };   // "Phòng cách ly" (isolation room, top left)
 // Indoor positioning (pdr.js). Two knobs to measure on site with the "📡" line of the directions panel:
 const PLAN_NORTH_DEG = 300; // KNOB: compass reading when facing the TOP of the plan (as drawn on a desktop screen). Measured at Hoan My Thu Duc, 2026-10-03
-const STEP_K = 0.45;        // KNOB: step length = STEP_K * (acceleration swing)^0.25 metres
+const STEP_K = 0.45;        // KNOB: starting step length = STEP_K * (acceleration swing)^0.25 metres; each
+                            // phone then learns its user's own value at every corner (PDR.stepLearner)
+// Heading-up camera during directions, like Google Maps: the route ahead points up the screen.
+const FOLLOW = { tilt: 40, zoom: 2.4, dotY: 0.7, ms: 300 }; // tilt (deg), zoom x fit, dot height (0 top, 1 bottom), smoothing time
 const REROUTE_EVERY_M = 10, REROUTE_PAUSE_MS = 2000, REROUTE_MIN_GAP_MS = 5000; // off-route: when to ask a new route
 
 // ---------------------------------------------------------------- state
@@ -25,6 +28,9 @@ const S = {
   sel: null,                // room tapped on the map: { floor, id }
   search: null,             // { field: 'from' | 'to', q }
   nav: false, step: 0,
+  follow: false,            // directions: camera follows the dot, heading-up. A pan stops it, "recenter" resumes
+  followZoom: FOLLOW.zoom,  // follow zoom as a multiple of the floor fit (pinch changes it)
+  course: null,             // last route direction under the dot (plan degrees), the camera turns to it
   lang: 'vi',
   live: false,              // true once the user picked a place: from then on the doctor CRM sees them
   help: null,               // "I am lost" request: null | 'sending' | 'open' | 'coming' | 'done'
@@ -41,7 +47,8 @@ const $ = id => document.getElementById(id);
 const el = {
   panel: $('panel'), body: $('panel-body'), map: $('map'), world: $('world'), overlay: $('overlay'),
   lines: $('overlay-lines'), items: $('overlay-items'), chip: $('view-chip'), rail: $('rail'),
-  empty: $('empty-card'), status: $('map-status'), lang: $('lang-btn'), hospital: $('hospital-name')
+  empty: $('empty-card'), status: $('map-status'), lang: $('lang-btn'), hospital: $('hospital-name'),
+  recenter: $('recenter-btn')
 };
 
 // ---------------------------------------------------------------- text helpers
@@ -233,6 +240,48 @@ function go(view, animate = true) {
   renderChrome();
   if (animate) animTimer = setTimeout(() => { S.anim = false; applyCamera(); }, DUR + 60);
 }
+
+// ---------------------------------------------------------------- follow camera (directions)
+// While directions run on a 2D floor, the camera eases toward: zoomed in, tilted, spun so the route piece
+// under the dot points up, and the dot low on the screen so more of the way ahead shows. Spin, zoom and tilt
+// ease; the dot slides from where it is on screen to its anchor, so nothing jumps.
+const following = () => S.nav && S.follow && S.view !== 'all';
+
+function followTarget() {
+  if (!following() || S.anim || !S.pdr || !S.cam) return null;
+  const me = userPos();
+  if (!me || me.floor !== S.view) return null;
+  const course = S.pdr.courseHeading();
+  if (course != null) S.course = course; // off the route or at a shaft: keep the last direction
+  if (S.course == null) return null;
+  const { w, h } = mapSize(), ins = insets();
+  return {
+    pos: me.pos, s: S.fit * S.followZoom, tilt: FOLLOW.tilt, spin: -S.course,
+    anchor: [ins.left + (w - ins.left - ins.right) / 2, ins.top + (h - ins.top - ins.bottom) * FOLLOW.dotY]
+  };
+}
+
+let followLast = 0;
+function followStep(now) {
+  const dt = Math.min(100, now - (followLast || now));
+  followLast = now;
+  const g = followTarget();
+  if (g) {
+    const c = S.cam, k = 1 - Math.exp(-dt / FOLLOW.ms), { w, h } = mapSize();
+    const from = project(g.pos, 0, c);
+    const s = c.s + (g.s - c.s) * k, tilt = c.tilt + (g.tilt - c.tilt) * k, spin = c.spin + PDR.wrap(g.spin - c.spin) * k;
+    const to = [from[0] + (g.anchor[0] - from[0]) * k, from[1] + (g.anchor[1] - from[1]) * k];
+    const [vx, vy] = proj1(g.pos[0], g.pos[1], 0, tilt, spin);
+    const next = { s, tilt, spin, tx: to[0] - w / 2 - s * vx, ty: to[1] - h / 2 - s * vy };
+    const still = Math.abs(next.s - c.s) < c.s * 1e-4 && Math.abs(next.tilt - c.tilt) < 0.02 && Math.abs(PDR.wrap(next.spin - c.spin)) < 0.02
+      && Math.abs(next.tx - c.tx) < 0.2 && Math.abs(next.ty - c.ty) < 0.2;
+    if (!still) { S.cam = next; applyCamera(); }
+  }
+}
+function followTick(now) { followStep(now); requestAnimationFrame(followTick); }
+requestAnimationFrame(followTick);
+// fallback: rAF is paused in background tabs/iframes (same reason as queueOverlay)
+setInterval(() => { if (performance.now() - followLast > 200) followStep(performance.now()); }, 100);
 
 function setCam(cam) {
   S.cam = cam;
@@ -450,6 +499,11 @@ function renderChrome() {
     sub = cur && cur.data ? T(`${cur.data.rooms.length} phòng · chạm phòng để xem`, `${cur.data.rooms.length} rooms · tap a room`) : T('Chưa có dữ liệu', 'No data yet');
   }
   el.chip.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+  // directions with the camera let go: the recenter button turns blue and means "follow me again"
+  const resume = S.nav && !S.follow && v !== 'all';
+  el.recenter.classList.toggle('resume', resume);
+  el.recenter.innerHTML = `<span class="ms${resume ? ' fill' : ''}">${resume ? 'navigation' : 'center_focus_strong'}</span>`;
+  el.recenter.setAttribute('aria-label', resume ? T('Về giữa', 'Re-center') : T('Căn giữa', 'Center'));
 
   const empty = cur && !cur.data;
   el.empty.hidden = !empty;
@@ -670,7 +724,9 @@ function liveConnect() {
 // No GPS. Steps from the accelerometer, heading from gyro + compass. The blue dot moves only during directions;
 // floors change only with the step buttons (no barometer on the web).
 const sensor = { compass: null, yaw: null, raw: null, asked: false };
-const fusion = PDR.headingFusion(PLAN_NORTH_DEG), detector = PDR.stepDetector(STEP_K);
+// The step length factor this phone learned last time (per user, kept in the browser).
+const savedK = (() => { try { const k = Number(localStorage.stepK); return k > 0 ? k : STEP_K; } catch { return STEP_K; } })();
+const fusion = PDR.headingFusion(PLAN_NORTH_DEG), detector = PDR.stepDetector(savedK), learner = PDR.stepLearner(savedK);
 let drawnHeading = null, lastStepAt = 0, offRouteMeters = 0, lastReroute = 0, wakeLock = null, wakeLockAsked = false;
 
 // Where the blue dot is: tracked during directions, else the start of the route, else the starting place.
@@ -686,7 +742,9 @@ const offRoute = () => !!(S.nav && S.pdr && S.pdr.state().offRoute);
 // Corridor = inside the floor frame and outside every room.
 const walkable = (id, p) => insideFrame(id, p) && !floorOf(id).data.rooms.some(r => insidePolygon(r.polygon, p[0], p[1]));
 function pdrStart() { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; }
-const pdrText = () => `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`;
+const pdrText = () => `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`
+  + (S.walked.n ? ` · ~${(S.walked.m / S.walked.n).toFixed(2)} m/${T('bước', 'step')}` : '')
+  + ` · k ${learner.k.toFixed(2)}${learner.legs ? ` (${T('học', 'learned')} ${learner.legs})` : ''}`;
 function showPdrText() { const n = $('pdr-line'); if (n) n.textContent = pdrText(); }
 
 // iOS asks for permission, only inside a click. Denied: directions still work, the dot stays at the start.
@@ -708,7 +766,12 @@ function onStep(len) {
   S.walked.n++; S.walked.m += len; lastStepAt = Date.now();
   if (S.nav && S.pdr) {
     const wasOff = S.pdr.state().offRoute;
-    S.pdr.onWalked(len, S.heading);
+    const leg = S.pdr.onWalked(len, S.heading);
+    // a corner closed a leg of known length: learn this user's step length from it
+    if (leg && learner.onLeg(leg.realM, leg.countedM)) {
+      detector.setK(learner.k);
+      try { localStorage.stepK = learner.k.toFixed(3); } catch { /* private mode: learn for this visit only */ }
+    }
     const line = S.pdr.lineHeading();
     if (line != null && S.heading != null && Math.abs(PDR.wrap(S.heading - line)) < 20) fusion.alignTo(line, sensor.yaw);
     const off = S.pdr.state().offRoute;
@@ -779,7 +842,10 @@ function reroute() {
 
 const actions = {
   view: v => { if (S.view !== v) go(v); },
-  recenter: () => go(S.view),
+  recenter: () => {
+    if (S.nav && S.view !== 'all') { S.follow = true; S.userMoved = false; renderChrome(); } // follow the dot again
+    else go(S.view);
+  },
   lang: () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; document.documentElement.lang = S.lang; S.steps = buildSteps(); renderAll(); },
   'toggle-sheet': () => { el.panel.classList.toggle('collapsed'); },
   search: field => { S.search = { field, q: '' }; el.panel.classList.remove('collapsed'); el.body.innerHTML = ''; renderPanel(); },
@@ -809,6 +875,7 @@ const actions = {
     if (!S.steps.length) return;
     askSensors();
     S.live = true; S.nav = true; S.step = 0; S.sel = null; S.walked = { n: 0, m: 0 };
+    S.follow = true; S.followZoom = FOLLOW.zoom; S.course = null;
     pdrStart();
     renderAll(); go(S.steps[0].view);
   },
@@ -817,7 +884,7 @@ const actions = {
     S.step++; S.pdr.goToStep(S.step); renderPanel(); renderChrome(); go(S.steps[S.step].view);
   },
   'prev-step': () => { if (S.step > 0) { S.step--; S.pdr.goToStep(S.step); renderPanel(); renderChrome(); go(S.steps[S.step].view); } },
-  'exit-nav': () => { S.nav = false; S.step = 0; renderAll(); },
+  'exit-nav': () => { S.nav = false; S.follow = false; S.course = null; S.step = 0; renderAll(); go(S.view); },
   'close-room': () => { S.sel = null; renderAll(); },
   'route-to-room': () => {
     const t = S.sel;
@@ -885,6 +952,7 @@ window.addEventListener('pointermove', e => {
   if (pinch && ptrs.size >= 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const c = zoomAbout(pinch.cam, d / pinch.d0, pinch.m0);
+    if (following()) { S.followZoom = c.s / S.fit; return; } // following: a pinch only changes the zoom
     c.tx += m[0] - pinch.m0[0]; c.ty += m[1] - pinch.m0[1];
     return setCam(c);
   }
@@ -895,6 +963,7 @@ window.addEventListener('pointermove', e => {
   const c = { ...drag.cam };
   if (S.view === 'all') { c.spin = drag.cam.spin + dx * 0.3; c.tilt = Math.max(28, Math.min(78, drag.cam.tilt - dy * 0.25)); }
   else { c.tx += dx; c.ty += dy; }
+  if (following()) { S.follow = false; renderChrome(); } // the user looks around: stop following until "recenter"
   setCam(c);
 });
 const endPointer = e => {
@@ -909,7 +978,9 @@ window.addEventListener('pointercancel', endPointer);
 el.map.addEventListener('wheel', e => {
   if (!S.cam) return;
   e.preventDefault();
-  setCam(zoomAbout(S.cam, Math.exp(-e.deltaY * 0.0022), local(e)));
+  const c = zoomAbout(S.cam, Math.exp(-e.deltaY * 0.0022), local(e));
+  if (following()) S.followZoom = c.s / S.fit;
+  else setCam(c);
 }, { passive: false });
 
 function tap(target, at) {
@@ -939,10 +1010,11 @@ function tap(target, at) {
   }
 }
 
-// Screen point (map-local px) -> plan pixels. Only for the 2D view, where tilt = 0 and the floor sits at z = 0.
+// Screen point (map-local px) -> plan pixels. Only for the 2D view, where the floor sits at z = 0
+// (tilted while following during directions).
 function unproject([sx, sy]) {
   const { w, h } = mapSize(), cam = S.cam, a = cam.spin * Math.PI / 180;
-  const vx = (sx - w / 2 - cam.tx) / cam.s, vy = (sy - h / 2 - cam.ty) / cam.s;
+  const vx = (sx - w / 2 - cam.tx) / cam.s, vy = (sy - h / 2 - cam.ty) / cam.s / Math.cos(cam.tilt * Math.PI / 180);
   return [vx * Math.cos(a) + vy * Math.sin(a) + PW / 2, -vx * Math.sin(a) + vy * Math.cos(a) + PH / 2];
 }
 const insideFrame = (id, [x, y]) => { const f = floorOf(id), fr = frameOf(f); return !!(f && f.data) && x >= fr[0] && x <= fr[2] && y >= fr[1] && y <= fr[3]; };
@@ -951,9 +1023,10 @@ const insideFrame = (id, [x, y]) => { const f = floorOf(id), fr = frameOf(f); re
 let refitTimer = 0;
 function refitSoon() {
   clearTimeout(refitTimer);
-  refitTimer = setTimeout(() => { if (!S.userMoved && !S.anim) go(S.view, false); }, 240);
+  refitTimer = setTimeout(() => { if (!S.userMoved && !S.anim && !following()) go(S.view, false); }, 240);
 }
-window.addEventListener('resize', () => { if (S.cam) { clearTimeout(refitTimer); refitTimer = setTimeout(() => go(S.view, false), 120); } });
+// While following, the follow camera re-anchors on its own; a refit would zoom out for a moment.
+window.addEventListener('resize', () => { if (S.cam && !following()) { clearTimeout(refitTimer); refitTimer = setTimeout(() => go(S.view, false), 120); } });
 // On phones the bottom sheet changes height with its content; keep the map fitted above it.
 new ResizeObserver(() => { if (isMobile() && S.cam) refitSoon(); }).observe(el.panel);
 

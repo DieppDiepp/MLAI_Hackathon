@@ -35,7 +35,7 @@ input { font: inherit; }
 .icon-btn:hover { background: var(--chip); }
 .lang-btn { border: 1px solid var(--line); color: var(--blue); font-size: 13px; font-weight: 700; }
 
-.map { position: relative; overflow: hidden; background: var(--map-bg); touch-action: none; user-select: none; -webkit-user-select: none; }
+.map { position: relative; overflow: hidden; overflow: clip; /* clip: focus can never scroll the map box */ background: var(--map-bg); touch-action: none; user-select: none; -webkit-user-select: none; }
 .map-status[hidden] { display: none; }
 .map-status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; pointer-events: none; }
 
@@ -146,6 +146,7 @@ input { font: inherit; }
 .rail button.on .dot { background: #fff; }
 .fab { width: 44px; height: 44px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; }
 .fab:hover { background: #f8f9fa; }
+.fab.resume, .fab.resume:hover { background: var(--blue); color: #fff; } /* directions: tap to follow the dot again */
 .empty-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(320px, calc(100% - 120px)); background: #fff; border-radius: 20px; padding: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; z-index: 3; }
 .empty-card[hidden] { display: none; }
 .empty-card .ms { font-size: 32px; color: var(--subtle); }
