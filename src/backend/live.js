@@ -20,6 +20,8 @@ const spot = p => (p && typeof p.floor === 'string' && Number.isFinite(p.x) && N
   ? { floor: p.floor.slice(0, 40), x: p.x, y: p.y } : null);
 const cleanState = s => ({
   from: target(s.from), to: target(s.to), at: target(s.at), pos: spot(s.pos),
+  // walking direction from the phone sensors, degrees on the floor plan: 0 = up, 90 = right (clockwise)
+  heading: Number.isFinite(s.heading) ? ((s.heading % 360) + 360) % 360 : null,
   nav: !!s.nav,
   step: Number.isInteger(s.step) ? s.step : 0,
   steps: Number.isInteger(s.steps) ? s.steps : 0,

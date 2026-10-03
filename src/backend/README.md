@@ -14,6 +14,7 @@ npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.j
 | `routing.js` | Thuật toán tìm đường A* trên lưới, đi khác tầng qua thang máy hoặc thang bộ |
 | `live.js` | Kênh realtime giữa bệnh nhân và bác sĩ. Trạng thái giữ trong bộ nhớ, mất khi khởi động lại |
 | `data/` | JSON bản đồ tầng 2, tầng 3 |
+| `ANDROID_INTEGRATION.md` | Hướng dẫn app Android (Kotlin) nối vào backend này, đưa cho agent bên repo app |
 
 ## HTTP API
 
@@ -32,7 +33,7 @@ Client gửi:
 
 | Tin nhắn | Khi nào |
 |---|---|
-| `{"type":"state","from":T,"to":T,"at":T,"pos":S,"nav":bool,"step":int,"steps":int,"title":str}` | Mỗi khi đổi điểm đi, điểm đến hoặc bước chỉ đường. `at` là mốc gần nhất người dùng đã qua. `pos` là đúng điểm app đang vẽ cho người dùng, dạng `{"floor":"tang-2","x":700,"y":260}` (pixel trên sơ đồ): lúc ở điểm đi là chỗ bắt đầu đường đi (chỗ ghim, hoặc mép phòng xuất phát), khi đã sang bước thang là giữa ô thang. CRM chấm đúng `pos`. Client không gửi `pos` (gửi `null`) thì CRM chấm ở giữa phòng `at`. `title` là chữ của bước hiện tại |
+| `{"type":"state","from":T,"to":T,"at":T,"pos":S,"heading":num,"nav":bool,"step":int,"steps":int,"title":str}` | Mỗi khi đổi điểm đi, điểm đến hoặc bước chỉ đường. `at` là mốc gần nhất người dùng đã qua. `pos` là đúng điểm app đang vẽ cho người dùng, dạng `{"floor":"tang-2","x":700,"y":260}` (pixel trên sơ đồ): lúc ở điểm đi là chỗ bắt đầu đường đi (chỗ ghim, hoặc mép phòng xuất phát), khi đã sang bước thang là giữa ô thang. CRM chấm đúng `pos`. Client không gửi `pos` (gửi `null`) thì CRM chấm ở giữa phòng `at`. `title` là chữ của bước hiện tại. `heading` là hướng đi tính từ cảm biến điện thoại, độ trên sơ đồ (0 = lên trên, 90 = sang phải), `null` nếu không có. Server đưa về 0 đến 360. App Android gửi `pos`, `heading` sau mỗi bước chân, xem `ANDROID_INTEGRATION.md` |
 | `{"type":"help"}` | Bấm "Tôi bị lạc". Bỏ qua nếu đã có yêu cầu đang mở |
 
 Server gửi: `{"type":"help","status":S}`. `S` là `null` (không có yêu cầu), `"open"` (đã nhận yêu cầu), `"coming"` (bác sĩ đang tới) hoặc `"done"` (đã xử lý xong). Gửi ngay khi nối và mỗi khi trạng thái đổi.
