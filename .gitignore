@@ -37,3 +37,6 @@ node_modules/
 # Tên phòng sửa từ CRM, chỉ nằm trên server (src/backend/rooms.js)
 src/backend/data/overrides.json
 src/backend/data/overrides.json.tmp
+
+# Kết quả thí nghiệm giảm nhiễu, chạy lại được từ config.json
+experiments/denoise/artifacts/

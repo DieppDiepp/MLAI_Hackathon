@@ -1,0 +1,48 @@
+{
+ "id": "ktx_ah_L",
+ "note": "KTX khu A, tòa AH (ĐHQG TP.HCM), 2026-10-04. Đoạn 1 theo cạnh dài tòa nhà, rẽ phải 90°, đoạn 2. Chiều dài ước từ số bước (55 và 17 bước x 0,6 m), KHÔNG đo thước: sai vị trí và sai quãng chỉ tham khảo. north_deg = trục cạnh dài trên ảnh vệ tinh (32,5°) - 90.",
+ "north_deg": 302.5,
+ "pts_m": [
+  [
+   33,
+   10
+  ],
+  [
+   0,
+   10
+  ],
+  [
+   0,
+   0
+  ]
+ ],
+ "marks": [
+  {
+   "name": "start",
+   "xy": [
+    33,
+    10
+   ]
+  },
+  {
+   "name": "corner",
+   "xy": [
+    0,
+    10
+   ],
+   "corner": true,
+   "turn": 90,
+   "at_m": 33
+  },
+  {
+   "name": "end",
+   "xy": [
+    0,
+    0
+   ],
+   "at_m": 43
+  }
+ ],
+ "rooms": [],
+ "lengths_measured": false
+}

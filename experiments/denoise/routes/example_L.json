@@ -1,0 +1,12 @@
+{
+  "id": "example_L",
+  "note": "Tòa nhà bất kỳ: đi thẳng 20 m, rẽ phải, đi 10 m. Đo chiều dài bằng thước hoặc đếm gạch.",
+  "north_deg": 0,
+  "pts_m": [[0, 0], [0, -20], [10, -20]],
+  "marks": [
+    {"name": "start", "xy": [0, 0]},
+    {"name": "corner", "xy": [0, -20], "corner": true},
+    {"name": "end", "xy": [10, -20]}
+  ],
+  "rooms": []
+}

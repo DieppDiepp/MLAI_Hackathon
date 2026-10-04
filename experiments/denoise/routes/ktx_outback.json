@@ -1,0 +1,13 @@
+{
+ "id": "ktx_outback",
+ "note": "KTX khu A tòa AH, 2026-10-04 16:18. Đi thẳng 158 viên gạch 30 cm (47,4 m), quay đầu, đi về đúng điểm xuất phát. north_deg = hướng đoạn đi = trục cạnh dài tòa nhà trên ảnh vệ tinh (32,5°); la bàn trung bình đoạn đi (33,2°) chỉ dùng để chọn trục.",
+ "north_deg": 32.5,
+ "lengths_measured": true,
+ "pts_m": [[0, 0], [0, -47.4], [0, 0]],
+ "marks": [
+  {"name": "start", "xy": [0, 0]},
+  {"name": "turnaround", "xy": [0, -47.4], "corner": true, "turn": 180, "at_m": 47.4},
+  {"name": "end", "xy": [0, 0], "at_m": 94.8}
+ ],
+ "rooms": []
+}

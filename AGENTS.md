@@ -13,6 +13,7 @@ Bản đồ và dẫn đường trong nhà cho bệnh viện, dự thi hackathon
 |---|---|---|
 | `_context/` | Cả team | Đề thi, bài nộp, quyết định, spec tính năng, ghi chép khảo sát |
 | `generate_map_pipeline/` | Nguyên (AIE) | Pipeline biến ảnh sơ đồ tầng và dữ liệu đi bộ thành JSON bản đồ và file HTML |
+| `experiments/denoise/` | Cả team | Thử nghiệm giảm nhiễu định vị (Kalman, lọc hạt, HMM, RL...), mỗi hướng một thư mục, kết quả ra `artifacts/` |
 | `data/` | Nguyên | Dữ liệu thô, không commit. Chỉ `data/README.md` được commit |
 
 App Android nằm ở repo khác do SWE quản lý. Hai bên nối với nhau qua file JSON bản đồ (xem `_context/04_pipeline/io_spec.md`).
