@@ -19,7 +19,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--split", default="test", choices=["tune", "test"])
     ap.add_argument("--ronin", default="false", choices=["true", "false"])
-    ap.add_argument("--ronin_weights", default="", help="default: the ResNet .pt under <RONIN_DIR>/pretrained")
+    ap.add_argument("--ronin_weights", default="", help="default: ronin/pretrained/checkpoint_gsn_latest.pt")
     a = ap.parse_args()
     runs = RUNS + ([["ronin", "--weights", a.ronin_weights]] if a.ronin == "true" or a.ronin_weights else [])
     failed = []
