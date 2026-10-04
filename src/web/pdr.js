@@ -15,7 +15,8 @@ const PDR = (() => {
     learner: { MIN_LEG_M: 4, GAIN: 0.5, MIN_RATIO: 0.7, MAX_RATIO: 1.4, MIN_K: 0.3, MAX_K: 0.7 },
     // ROUTE_GATE_DEG: the caller pulls the heading to the route line only when they differ by less than this
     fusion: { WARMUP: 8, COMPASS_GAIN: 0.02, GATE_DEG: 25, RELOCK: 120, ROUTE_GAIN: 0.1, ROUTE_GATE_DEG: 20 },
-    tracker: { AXIS_SNAP_DEG: 20, MIN_TURN: 35, TURN_TOL: 35, SNAP_M: 8, MERGE_M: 3, OFF_ROUTE_DEG: 45, OFF_ROUTE_M: 4, OVERSHOOT_M: 10 }
+    // BACK_DEG: heading this far from the route = walking back the way the user came (the dot slides back)
+    tracker: { AXIS_SNAP_DEG: 20, MIN_TURN: 35, TURN_TOL: 35, SNAP_M: 8, MERGE_M: 3, OFF_ROUTE_DEG: 45, OFF_ROUTE_M: 4, OVERSHOOT_M: 10, BACK_DEG: 135 }
   };
 
   // Phone heading (degrees clockwise from north) from W3C alpha/beta/gamma (earth frame x = east, y = north).
@@ -158,7 +159,7 @@ const PDR = (() => {
     return last;
   }
 
-  const { MIN_TURN, TURN_TOL, SNAP_M, MERGE_M, OFF_ROUTE_DEG, OFF_ROUTE_M, OVERSHOOT_M } = DEFAULTS.tracker;
+  const { MIN_TURN, TURN_TOL, SNAP_M, MERGE_M, OFF_ROUTE_DEG, OFF_ROUTE_M, OVERSHOOT_M, BACK_DEG } = DEFAULTS.tracker;
 
   // Turns along the polyline: { dist, turn } (turn > 0 = right). Vertices closer than mergePx are merged.
   function cornersOf(pts, mergePx) {
@@ -175,12 +176,14 @@ const PDR = (() => {
   }
 
   // Follows the user along the route line: the dot slides on the line, waits at a corner until the user
-  // turns, and leaves the line (free walking, corridors only) when the user clearly goes another way.
+  // turns, slides back when the user walks back the same corridor, and leaves the line (free walking,
+  // corridors only) when the user clearly goes another way.
   // plan = /api/route result; walkable(floorId, [x, y]) = true in a corridor.
   // Scale per floor and per axis (plan.assumptions.pxPerM[floor] = [sx, sy]); old servers send only metersPerPx.
   function tracker(plan, walkable) {
     const segs = plan.segments, a = plan.assumptions;
     let segment, walkedPx, walking, corners, nextCorner, legRef, offMeters, overshootPx, free, legStartPx, legM;
+    let cornerPx, backward; // cornerPx: where the last corner passed is (the dot slides back no further)
     const pts = () => segs[segment].pts, floor = () => segs[segment].floor;
     const scale = () => (a.pxPerM && a.pxPerM[floor()]) || [1 / a.metersPerPx, 1 / a.metersPerPx];
     // plan px per metre when walking in plan direction h (degrees)
@@ -208,7 +211,7 @@ const PDR = (() => {
       nextCorner = 0;
       legRef = directionAt(pts(), walkedPx) ?? 0;
       offMeters = 0; overshootPx = 0; free = null;
-      legStartPx = 0; legM = 0;
+      legStartPx = 0; legM = 0; cornerPx = 0; backward = false;
     }
 
     // Walk from a point, in small sub-steps; blocked by a room, slide along its wall. Already inside a room
@@ -239,12 +242,28 @@ const PDR = (() => {
       // off the route: walk along the corridor axis when the heading is close to one (compass noise)
       if (free) { if (heading != null) free = move(free, snapToAxis(heading), meters); return null; }
       let target = walkedPx + meters * ppmAt(walkedPx), leg = null;
+      // a U-turn the route itself makes (a 180° corner just ahead) is not walking back
+      const c0 = corners[nextCorner], atCorner = heading != null && c0 && Math.abs(wrap(wrap(heading - legRef) - c0.turn)) <= TURN_TOL
+        && c0.dist - walkedPx <= SNAP_M * ppmAt(walkedPx);
+      const turnedBack = heading != null && !atCorner && Math.abs(wrap(heading - legRef)) >= BACK_DEG;
+      if (turnedBack) {
+        // walking back the same corridor: slide back along the line, not forward. This leg no longer teaches
+        // the step length. Past the last corner the user goes elsewhere: wait there, then free walking.
+        backward = true; overshootPx = 0; legStartPx = Infinity;
+        const back = walkedPx - meters * ppmAt(walkedPx - 1e-6);
+        if (back >= cornerPx) { walkedPx = back; offMeters = 0; return null; }
+        offMeters += Math.max(0, (cornerPx - back) / ppmAt(walkedPx - 1e-6));
+        walkedPx = cornerPx;
+        if (offMeters >= OFF_ROUTE_M) free = move(pointAlong(pts(), cornerPx).p, snapToAxis(heading), offMeters);
+        return null;
+      }
+      backward = false;
       if (heading != null) {
         const turned = wrap(heading - legRef), c = corners[nextCorner];
         if (c && Math.abs(wrap(turned - c.turn)) <= TURN_TOL && c.dist - walkedPx <= SNAP_M * ppmAt(walkedPx)) {
           // turned at the corner: the leg since the last corner is done; jump to the corner and keep going
           if (Number.isFinite(legStartPx)) leg = { realM: metersAlong(legStartPx, c.dist), countedM: legM };
-          legStartPx = c.dist; legM = 0;
+          legStartPx = cornerPx = c.dist; legM = 0;
           target = c.dist + meters * ppmAt(c.dist);
           nextCorner++;
           legRef = directionAt(pts(), target) ?? heading;
@@ -258,7 +277,7 @@ const PDR = (() => {
       } else {
         // no heading: corners passed blindly must not hold the dot back once a heading shows up.
         // The leg is then unknown, so the next corner does not teach the step length.
-        while (corners[nextCorner] && corners[nextCorner].dist < target) { nextCorner++; legStartPx = Infinity; }
+        while (corners[nextCorner] && corners[nextCorner].dist < target) { cornerPx = corners[nextCorner].dist; nextCorner++; legStartPx = Infinity; }
       }
       legM += meters;
       walkedPx = target;
@@ -266,9 +285,9 @@ const PDR = (() => {
     }
 
     function state() {
-      if (free) return { floor: floor(), pos: free, offRoute: true, arrived: false };
+      if (free) return { floor: floor(), pos: free, offRoute: true, arrived: false, backward: false };
       const a = pointAlong(pts(), walkedPx);
-      return { floor: floor(), pos: a.p, offRoute: false, arrived: a.atEnd && segment === segs.length - 1 };
+      return { floor: floor(), pos: a.p, offRoute: false, arrived: a.atEnd && segment === segs.length - 1, backward };
     }
 
     const lineHeading = () => (walking && !free ? directionAt(pts(), walkedPx) : null);

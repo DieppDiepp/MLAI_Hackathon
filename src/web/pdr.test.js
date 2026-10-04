@@ -44,6 +44,30 @@ s = walk(t, 7, 180);
 assert.ok(s.offRoute); near(s.pos, 20, 70);
 near(walk(t, 1, 180).pos, 20, 80);
 
+// walking back the same corridor: the dot slides back, it does not keep going toward the destination
+t = PDR.tracker(plan([[0, 0], [300, 0]]), open);
+walk(t, 5, 90);
+s = walk(t, 2, 270);
+near(s.pos, 30, 0); assert.ok(s.backward && !s.offRoute);
+s = walk(t, 1, 90);                              // forward again
+near(s.pos, 40, 0); assert.ok(!s.backward);
+// a U-turn the route makes is a corner, not walking back
+t = PDR.tracker(plan([[0, 0], [100, 0], [0, 0]]), open);
+walk(t, 10, 90);
+s = walk(t, 3, 270);
+near(s.pos, 70, 0); assert.ok(!s.backward && !s.offRoute);
+// back past the route start: waits there, then leaves the route the way the user walks
+t = PDR.tracker(plan([[0, 0], [300, 0]]), open);
+walk(t, 3, 90);
+near(walk(t, 4, 270).pos, 0, 0);
+s = walk(t, 7, 270);
+assert.ok(s.offRoute && s.pos[0] < -30, `got ${s.pos}`);
+// after a corner the dot slides back no further than that corner
+t = PDR.tracker(plan(L), open);
+walk(t, 10, 90); walk(t, 3, 180);                // turned at the corner, 30 px down the second piece
+near(walk(t, 2, 0).pos, 100, 10);
+near(walk(t, 2, 0).pos, 100, 0); assert.ok(!t.state().offRoute);
+
 // free walking stays in corridors and slides along walls
 t = PDR.tracker(plan([[0, 0], [300, 0]]), (f, p) => p[1] < 50);
 walk(t, 2, 90);
