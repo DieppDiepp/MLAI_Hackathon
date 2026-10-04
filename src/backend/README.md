@@ -17,12 +17,13 @@ npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.j
 | `data/` | JSON bản đồ từng tầng (`tang-<số>.json`, tầng hầm là `tang-b<số>.json`; hiện có B1, 1 đến 5, 7, 8, không có tầng 6 vì là văn phòng nội bộ), đã ghép chung hệ tọa độ, lấy tầng 2 làm chuẩn. `server.js` tự nạp mọi file `tang-<số>.json` và `tang-b<số>.json` trong thư mục này, thêm tầng không cần sửa code. Tầng hầm B<số> có `level` âm (B1 là -1). Mỗi tầng có thêm khóa `short` ("B1", "4") là tên ngắn để hiện trên nút tầng. Nguồn: các lượt `claude -p` ở `generate_map_pipeline/runs/hoanmy_thuduc/tang-*_claude/`, có thêm khóa `you_are_here` (vị trí bảng "Bạn ở đây"). Ghép và chép bằng `generate_map_pipeline/tools/sync_backend.py`. Thứ tự phòng đổi theo từng lần chạy, nên kiểm tra lại các số phòng ghi cứng (`DEFAULT_FROM`, `DEFAULT_TO` trong `src/web/app.js`, test) |
 | `ronin.js` | Chế độ định vị RoNIN: nhận mẫu cảm biến thô qua WebSocket `/ronin`, chạy mạng RoNIN, trả vận tốc đi bộ. Xem mục dưới |
 | `models/ronin_resnet.onnx` | Mạng RoNIN ResNet (18,5 MB), xuất từ checkpoint của tác giả bằng `experiments/denoise/ronin/export_onnx.py`. Giấy phép SFU: chỉ nghiên cứu phi thương mại |
+| `positioning.js` | Hằng số định vị dùng chung cho web và app Android, trả trong `/api/floors`. Hằng số của bệnh viện (hướng bắc 300°) nằm ở đây. Hằng số thuật toán lấy từ `src/web/pdr.js`, nơi duy nhất ghi chúng |
 | `rooms.js` | Đổi tên phòng từ CRM, lưu ở `data/overrides.json` |
 | `ANDROID_INTEGRATION.md` | Hướng dẫn app Android (Kotlin) nối vào backend này, đưa cho agent bên repo app |
 
 ## HTTP API
 
-- `GET /api/floors`: tên bệnh viện, danh sách tầng kèm toàn bộ dữ liệu bản đồ.
+- `GET /api/floors`: tên bệnh viện, hằng số định vị (`positioning`), danh sách tầng kèm toàn bộ dữ liệu bản đồ. `positioning` lấy từ `positioning.js`: hướng bắc của sơ đồ, hệ số bước ban đầu, ngưỡng tìm đường lại, tham số chế độ RoNIN, và mọi hằng số thuật toán PDR (`pdr`, lấy nguyên `PDR.DEFAULTS` trong `src/web/pdr.js`). Web và app Android cùng đọc từ đây, đổi một chỗ là cả hai theo.
 - `GET /api/route?from=tang-2:40&to=tang-3:1&pref=any`: tìm đường. `from`, `to` là một phòng, dạng `<mã tầng>:<số thứ tự phòng>`, hoặc một điểm bất kỳ trên sơ đồ, dạng `<mã tầng>@<x>,<y>` (tọa độ pixel trên sơ đồ, ví dụ `tang-2@700,260`). Với điểm, đường đi bắt đầu hoặc kết thúc đúng tại điểm đó. `pref` là `any`, `elevator` hoặc `stair`.
 - `PUT /api/rooms/<mã tầng>/<số thứ tự phòng>/name`, body `{"name":"Phòng siêu âm","name_en":"Ultrasound"}`: đổi tên phòng (dùng khi bệnh viện đổi tên hoặc đổi chức năng phòng). `name` bắt buộc, `name_en` bỏ trống thì phòng không có tên tiếng Anh. Mỗi tên tối đa 120 ký tự. Trả về `{"room": ...}` là phòng sau khi sửa. Lỗi: 400 `name-required`, 404 `not-found`. Không cần đăng nhập (bản demo, xem D39).
 - `DELETE /api/rooms/<mã tầng>/<số thứ tự phòng>/name`: trả phòng về tên gốc trong file tầng.

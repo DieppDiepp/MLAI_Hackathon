@@ -46,7 +46,7 @@ function onStep(t, len) {
   const leg = tracker.onWalked(len, heading);
   if (leg && learner.onLeg(leg.realM, leg.countedM)) detector.setK(learner.k);
   const line = tracker.lineHeading();
-  if (line != null && heading != null && Math.abs(PDR.wrap(heading - line)) < 20) {
+  if (line != null && heading != null && Math.abs(PDR.wrap(heading - line)) < PDR.DEFAULTS.fusion.ROUTE_GATE_DEG) {
     if (headingIn) routeOffset += PDR.wrap(line - heading) * ROUTE_GAIN;
     else fusion.alignTo(line, yaw);
   }

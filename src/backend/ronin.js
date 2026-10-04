@@ -119,4 +119,4 @@ function attachRonin(server) {
   });
 }
 
-module.exports = { attachRonin, createStream, rotation, toFrame };
+module.exports = { attachRonin, createStream, rotation, toFrame, CHUNK_S };

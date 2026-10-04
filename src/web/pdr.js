@@ -8,6 +8,16 @@ const PDR = (() => {
   const wrap = d => { const r = ((d + 180) % 360 + 360) % 360 - 180; return r === -180 ? 180 : r; }; // (-180, 180]
   const norm = d => ((d % 360) + 360) % 360;                                                         // [0, 360)
 
+  // Every constant of the algorithm, in one place. The backend serves them (GET /api/floors -> positioning.pdr)
+  // so the Android app uses the same numbers. Meaning of each: at the function that uses it, below.
+  const DEFAULTS = {
+    step: { MIN_GAP: 0.28, MAX_GAP: 1.6, MIN_PEAK: 0.9, MIN_LEN: 0.35, MAX_LEN: 0.95 },
+    learner: { MIN_LEG_M: 4, GAIN: 0.5, MIN_RATIO: 0.7, MAX_RATIO: 1.4, MIN_K: 0.3, MAX_K: 0.7 },
+    // ROUTE_GATE_DEG: the caller pulls the heading to the route line only when they differ by less than this
+    fusion: { WARMUP: 8, COMPASS_GAIN: 0.02, GATE_DEG: 25, RELOCK: 120, ROUTE_GAIN: 0.1, ROUTE_GATE_DEG: 20 },
+    tracker: { AXIS_SNAP_DEG: 20, MIN_TURN: 35, TURN_TOL: 35, SNAP_M: 8, MERGE_M: 3, OFF_ROUTE_DEG: 45, OFF_ROUTE_M: 4, OVERSHOOT_M: 10 }
+  };
+
   // Phone heading (degrees clockwise from north) from W3C alpha/beta/gamma (earth frame x = east, y = north).
   // Uses the top edge when the phone lies flat and the back when it stands upright, like the app.
   function azimuth(alpha, beta, gamma) {
@@ -21,9 +31,9 @@ const PDR = (() => {
   // Step detection on the acceleration magnitude: peak above an adaptive threshold, then a valley, = 1 step.
   // A lone step (a shake) is held back and only counted once a second one follows within MAX_GAP.
   // k = step length knob: length = k * (peak - valley)^0.25 metres. setK() changes it (per-user learning).
-  // knobs: optional overrides of the constants below (experiments/denoise tunes them), the app passes none.
+  // knobs: optional overrides of DEFAULTS.step (experiments/denoise tunes them), the app passes none.
   function stepDetector(k, knobs = {}) {
-    const { MIN_GAP = 0.28, MAX_GAP = 1.6, MIN_PEAK = 0.9, MIN_LEN = 0.35, MAX_LEN = 0.95 } = knobs;
+    const { MIN_GAP, MAX_GAP, MIN_PEAK, MIN_LEN, MAX_LEN } = { ...DEFAULTS.step, ...knobs };
     let lastT = 0, smooth = NaN, base = NaN, phase = 0, peak = 0, valley = 0;
     let typicalPeak = 2, lastStep = 0, held = null, walking = false;
 
@@ -68,7 +78,7 @@ const PDR = (() => {
   // -> metres) and the length counted from steps. k moves part of the way toward real / counted, so one bad
   // leg cannot throw it far. Short legs say little and are skipped.
   function stepLearner(k) {
-    const MIN_LEG_M = 4, GAIN = 0.5, MIN_RATIO = 0.7, MAX_RATIO = 1.4, MIN_K = 0.3, MAX_K = 0.7;
+    const { MIN_LEG_M, GAIN, MIN_RATIO, MAX_RATIO, MIN_K, MAX_K } = DEFAULTS.learner;
     let legs = 0;
     return {
       get k() { return k; },
@@ -92,9 +102,9 @@ const PDR = (() => {
   //     (the compass turned, the gyro did not) and is dropped. If it keeps disagreeing for RELOCK samples,
   //     the gyro is the one that drifted: warm up again from the compass.
   // update() is called at ~4 Hz. planNorth = compass reading when facing the TOP of the plan (measured on site).
-  // knobs: optional overrides of the constants below (experiments/denoise tunes them), the app passes none.
+  // knobs: optional overrides of DEFAULTS.fusion (experiments/denoise tunes them), the app passes none.
   function headingFusion(planNorth, knobs = {}) {
-    const { WARMUP = 8, COMPASS_GAIN = 0.02, GATE_DEG = 25, RELOCK = 120, ROUTE_GAIN = 0.1 } = knobs; // RELOCK: 30 s at 4 Hz; phone gyros drift only a few degrees per minute
+    const { WARMUP, COMPASS_GAIN, GATE_DEG, RELOCK, ROUTE_GAIN } = { ...DEFAULTS.fusion, ...knobs }; // RELOCK: 30 s at 4 Hz; phone gyros drift only a few degrees per minute
     let offset = null, n = 0, disagree = 0, dropped = 0;
     return {
       update(compass, yaw) {
@@ -115,7 +125,7 @@ const PDR = (() => {
   }
 
   // Corridors of a floor plan run along its x and y axes. Within AXIS_SNAP_DEG of one, walk exactly along it.
-  const AXIS_SNAP_DEG = 20;
+  const { AXIS_SNAP_DEG } = DEFAULTS.tracker;
   function snapToAxis(h) {
     const a = Math.round(h / 90) * 90;
     return Math.abs(wrap(h - a)) <= AXIS_SNAP_DEG ? norm(a) : h;
@@ -148,7 +158,7 @@ const PDR = (() => {
     return last;
   }
 
-  const MIN_TURN = 35, TURN_TOL = 35, SNAP_M = 8, MERGE_M = 3, OFF_ROUTE_DEG = 45, OFF_ROUTE_M = 4, OVERSHOOT_M = 10;
+  const { MIN_TURN, TURN_TOL, SNAP_M, MERGE_M, OFF_ROUTE_DEG, OFF_ROUTE_M, OVERSHOOT_M } = DEFAULTS.tracker;
 
   // Turns along the polyline: { dist, turn } (turn > 0 = right). Vertices closer than mergePx are merged.
   function cornersOf(pts, mergePx) {
@@ -270,6 +280,6 @@ const PDR = (() => {
     return { goToStep, onWalked, state, lineHeading, courseHeading };
   }
 
-  return { azimuth, wrap, norm, stepDetector, stepLearner, headingFusion, snapToAxis, tracker };
+  return { DEFAULTS, azimuth, wrap, norm, stepDetector, stepLearner, headingFusion, snapToAxis, tracker };
 })();
 if (typeof module === 'object') module.exports = PDR;

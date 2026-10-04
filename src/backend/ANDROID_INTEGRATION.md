@@ -114,6 +114,12 @@ Gọi một lần khi mở app. Dùng dữ liệu này để vẽ bản đồ, t
 ```json
 {
   "hospital": { "name": "Bệnh viện Hoàn Mỹ Thủ Đức", "name_en": "Hoan My Thu Duc Hospital" },
+  "positioning": {
+    "plan_north_deg": 300, "step_k": 0.45,
+    "reroute": { "every_m": 10, "pause_ms": 2000, "min_gap_ms": 5000 },
+    "ronin": { "chunk_s": 0.5, "min_speed_mps": 0.2, "warmup_samples": 8 },
+    "pdr": { "step": { "MIN_GAP": 0.28, "...": "..." }, "learner": { "...": "..." }, "fusion": { "...": "..." }, "tracker": { "...": "..." } }
+  },
   "floors": [
     { "id": "tang-1", "level": 1, "name": "Tầng 1", "name_en": "Floor 1", "data": { "...": "giống tầng 2" } },
     { "id": "tang-2", "level": 2, "name": "Tầng 2", "name_en": "Floor 2",
@@ -137,6 +143,12 @@ Gọi một lần khi mở app. Dùng dữ liệu này để vẽ bản đồ, t
 }
 ```
 
+- **`positioning`: hằng số định vị, dùng chung với web.** App đọc mọi hằng số định vị từ đây, không ghi cứng trong app. Đổi số trên server là web và app cùng đổi.
+  - `plan_north_deg`: độ la bàn khi quay mặt về phía trên của sơ đồ. Mọi tầng chung một khung (theo tầng 2) nên chỉ có một số. Đo tại Hoàn Mỹ ngày 2026-10-03. Hướng trên sơ đồ = `(compassDeg - plan_north_deg + 360) % 360`.
+  - `step_k`: hệ số bước ban đầu, bước dài `step_k * (biên độ gia tốc)^0.25` mét, rồi học theo từng người.
+  - `reroute`: đi lệch tuyến thì gọi lại `/api/route` sau mỗi `every_m` mét lệch, hoặc khi đứng yên `pause_ms`. Hai lần gọi cách nhau ít nhất `min_gap_ms`.
+  - `ronin`: tham số chế độ RoNIN của web (mục 7).
+  - `pdr`: mọi hằng số thuật toán PDR của web, tên giữ nguyên như trong `src/web/pdr.js`: `step` (phát hiện bước), `learner` (học độ dài bước), `fusion` (hợp nhất gyro và la bàn, kéo hướng về tuyến), `tracker` (bám tuyến, khúc cua, đi lệch). Ý nghĩa từng số: comment ở hàm tương ứng trong `pdr.js`.
 - Chỉ tầng đã có bản đồ mới có trong danh sách (hiện có B1, 1 đến 5, 7, 8; tầng 6 là văn phòng nội bộ, không đưa vào). Tầng hầm có `level` âm (B1 là -1), nên hiện nút tầng bằng khóa `short` ("B1", "4"), không hiện `level`. Số tầng có thể tăng khi team số hóa thêm, nên app đọc danh sách này chứ không ghi cứng số tầng. Code app cũ có kiểm tra `data == null` thì cứ giữ, không sao.
 - **Tọa độ** của mọi thứ là pixel trên sơ đồ tầng đó. Gốc (0,0) ở góc trên trái, `x` tăng sang phải, `y` tăng xuống dưới. Khung sơ đồ rộng `width`, cao `height`.
 - **Mã phòng là vị trí của phòng trong mảng `rooms`** (index, đếm từ 0). Hiện field `id` trùng với index. Khi gọi API, dùng index.
@@ -242,7 +254,7 @@ Vị trí này phải gửi lên backend **realtime**. Khi bệnh nhân bấm "T
 | Backend | Không tính gì. Nhận `pos`, `heading` rồi chuyển cho trang CRM. Chỉ giữ giá trị mới nhất, không lưu lịch sử |
 | Trang CRM | Chấm bệnh nhân tại `pos` |
 
-PDR chạy hết trên điện thoại. Lý do: màn hình người dùng phản hồi ngay, mất mạng vẫn dẫn đường được, server không phải nhận dữ liệu cảm biến thô (hàng chục mẫu mỗi giây). **Không gửi dữ liệu cảm biến thô lên backend.**
+PDR chạy hết trên điện thoại. Lý do: màn hình người dùng phản hồi ngay, mất mạng vẫn dẫn đường được, server không phải nhận dữ liệu cảm biến thô (hàng chục mẫu mỗi giây). **Không gửi dữ liệu cảm biến thô lên backend.** Ngoại lệ: chế độ RoNIN của web (nút "Baseline / RoNIN") gửi cảm biến thô qua WebSocket `/ronin` để server chạy mạng RoNIN. Giao thức ở `src/backend/README.md`, mục "WebSocket `/ronin`". App làm chế độ này hay không thì team quyết sau (quyết định D40).
 
 ### Cách tính trên app
 
@@ -256,12 +268,12 @@ App đã có phần đếm bước và hướng. Nối phần đó với bản �
    x += stepLengthM * sx * sin(Math.toRadians(heading))
    y -= stepLengthM * sy * cos(Math.toRadians(heading))
    ```
-3. **Đổi độ la bàn sang độ trên sơ đồ:** `heading = (compassDeg - northDeg + 360) % 360`. `northDeg` là độ la bàn ứng với hướng "lên trên" của sơ đồ tầng đó. Dữ liệu bản đồ **chưa có** số này, nên app tự hiệu chỉnh: khi người dùng bắt đầu đi theo đoạn đầu của đường, lấy độ la bàn trung bình của vài bước đầu, trừ đi hướng của đoạn đó trên sơ đồ. Kết quả là `northDeg`. Lưu theo từng tầng.
+3. **Đổi độ la bàn sang độ trên sơ đồ:** `heading = (compassDeg - northDeg + 360) % 360`. `northDeg` là `positioning.plan_north_deg` trong `/api/floors` (mục 5), đã đo tại bệnh viện, dùng cho mọi tầng. Không tự hiệu chỉnh nữa.
    Hướng của đoạn từ điểm `(x1,y1)` tới `(x2,y2)` trên sơ đồ: `(Math.toDegrees(atan2(x2 - x1, -(y2 - y1))) + 360) % 360`.
 4. **Làm tròn hướng theo hành lang:** hành lang bệnh viện phần lớn vuông góc với nhau. Nếu `heading` lệch dưới khoảng 20 độ so với một trong 4 hướng 0, 90, 180, 270 thì làm tròn về hướng đó. Team đã thử: sai số sau một vòng đi giảm từ 10,8 m còn 4,1 m.
 5. **Bám đường:** đang dẫn đường thì kéo vị trí về điểm gần nhất trên `pts` của đoạn hiện tại, nếu cách đường dưới khoảng 3 m (khoảng 40 px). Cách xa hơn khoảng 5 m (khoảng 60 px) thì coi là đi lệch: gọi lại `/api/route` với `from=<tầng>@<x>,<y>` là vị trí hiện tại. Giữa hai lần gọi lại, chờ ít nhất 5 giây.
 6. **Chốt vị trí ở mốc:** khi người dùng tới thang hoặc bấm sang bước tiếp, đặt vị trí đúng vào mốc đó. Sai số cộng dồn bị xóa ở đây. Đổi tầng thì vị trí mới là `segments[1].pts[0]`, tầng mới là `segments[1].floor`.
-7. **Chiều dài bước khác nhau mỗi người:** mặc định 0,65 m. Mỗi lần chốt ở mốc, app biết quãng đường thật (độ dài đoạn vừa đi, đổi ra mét bằng `pxPerM`) và số bước đã đếm. Chia ra chiều dài bước mới, lấy trung bình với giá trị cũ. Lưu vào SharedPreferences. Bản web làm đúng như vậy ở mỗi khúc cua (`PDR.stepLearner` trong `src/web/pdr.js`).
+7. **Chiều dài bước khác nhau mỗi người:** ban đầu tính bằng `positioning.step_k` như web. Mỗi lần chốt ở mốc, app biết quãng đường thật (độ dài đoạn vừa đi, đổi ra mét bằng `pxPerM`) và số bước đã đếm. Chia ra chiều dài bước mới, lấy trung bình với giá trị cũ. Lưu vào SharedPreferences. Bản web làm đúng như vậy ở mỗi khúc cua (`PDR.stepLearner` trong `src/web/pdr.js`).
 
 ### Giới hạn, nói rõ khi demo
 
