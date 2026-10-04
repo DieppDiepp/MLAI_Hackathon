@@ -34,7 +34,11 @@ from ..common.run import main, replay, timed
 
 NAME = "ronin"
 WEIGHTS = Path(__file__).parent / "pretrained" / "checkpoint_gsn_latest.pt"
-DEFAULTS = {"weights": "", "window": 200, "stride": 10, "chunk_s": 0.5, "still_s": 8.0, "warmup_s": 2.0}
+DEFAULTS = {"weights": "", "window": 200, "stride": 10, "chunk_s": 0.5, "still_s": 8.0, "warmup_s": 2.0,
+            "north_from": "compass", "free": False}
+# north_from: "compass" = compass over the first warmup_s (default); "route" = the first moving seconds point along
+#   the route's first leg (no compass at all). free: no route help (see common/replay.js). still_s = 0: no gyro bias
+#   removal (like the web). The three only exist for the ablation (ronin/ablation.py).
 
 
 def grid(p):
@@ -55,7 +59,8 @@ def features(s: pd.DataFrame, still_s):
     r = resample(s, HZ)
     c = lambda p: np.ascontiguousarray(r[[p + a for a in "xyz"]].to_numpy())
     gyro, acc = c("gyro"), c("la") + c("grav")
-    gyro = np.ascontiguousarray(gyro - gyro[r.t < r.t.iloc[0] + still_s].mean(0))
+    if still_s > 0:
+        gyro = np.ascontiguousarray(gyro - gyro[r.t < r.t.iloc[0] + still_s].mean(0))
     q = VQF(1 / HZ).updateBatch(gyro, acc, c("mag"))["quat6D"]  # gravity-aligned, yaw arbitrary, no magnetometer
     return r.t.to_numpy(), np.hstack([quat_rotate(q, gyro), quat_rotate(q, acc)]).astype(np.float32), q
 
@@ -111,13 +116,24 @@ def pseudo_steps(t, v, north_deg, chunk_s, yaw0=0.0):
             pd.DataFrame({"t": df.t, "heading": heading}))
 
 
-def track(walk, out, weights, window, stride, chunk_s, still_s, warmup_s):
+def route_yaw(t, v, route, walk_s=3.0):
+    """Frame yaw (compass deg) such that the first walk_s seconds of motion point along the route's first leg."""
+    moving = np.hypot(v[:, 0], v[:, 1]) > 0.2
+    first = moving & (t < t[moving][0] + walk_s) if moving.any() else moving
+    frame = np.degrees(np.angle(np.exp(1j * np.arctan2(v[first, 0], v[first, 1])).mean()))
+    (x0, y0), (x1, y1) = route["pts_m"][:2]
+    line = np.degrees(np.arctan2(x1 - x0, -(y1 - y0)))  # plan degrees, 0 = up
+    return float(line + route["north_deg"] - frame)
+
+
+def track(walk, out, weights, window, stride, chunk_s, still_s, warmup_s, north_from="compass", free=False):
     predict = load_model(weights, window)
     with timed(out):
         t, feat, q = features(walk.s, still_s)
-        yaw0 = frame_yaw(t, q, web_inputs(walk.s), warmup_s)
-        st, h = pseudo_steps(*velocities(t, feat, predict, window, stride), walk.route["north_deg"], chunk_s, yaw0)
-    tr = replay(walk, out, heading=h, steps=st)
+        vt, v = velocities(t, feat, predict, window, stride)
+        yaw0 = route_yaw(vt, v, walk.route) if north_from == "route" else frame_yaw(t, q, web_inputs(walk.s), warmup_s)
+        st, h = pseudo_steps(vt, v, walk.route["north_deg"], chunk_s, yaw0)
+    tr = replay(walk, out, heading=h, steps=st, knobs={"free": True} if free else None)
     tr.attrs["synthetic_steps"] = True
     return tr
 

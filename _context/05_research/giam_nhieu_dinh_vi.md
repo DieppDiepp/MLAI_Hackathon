@@ -212,6 +212,29 @@ Mỗi biến thể: chỉnh tham số trên `tune` bằng dò lưới, **cùng s
 - Hình minh họa: `experiments/denoise/artifacts/figures/` (fig1 quãng mỗi đoạn, fig2 sai hướng, fig3 sai quãng, fig4 chi phí, fig5 quãng theo thời gian, fig6 góc nghiêng từ trường của lượt đầu so với lượt khép vòng).
 - Lỗi đã sửa trong lần này: EKF trước đặt hướng ban đầu từ một mẫu la bàn đầu tiên (mẫu hỏng, lệch 180°), nay lấy trung bình 2 giây đầu như các hướng khác.
 
+### Tách riêng phần đóng góp của RoNIN (2026-10-04)
+
+Câu hỏi: con số tốt của E6 có nhờ phần bám tuyến của ta không, và có nên làm như paper RoNIN (không bản đồ) không. Paper RoNIN lúc chấm điểm lấy điểm và hướng xuất phát từ hệ đo chuẩn, không dùng bản đồ, hiệu chỉnh sai lệch gyro khi đặt máy yên. ATE của RoNIN ResNet trên bộ của họ: 3,54 m (người đã gặp), 5,14 m (người mới), lượt 4 đến 10 phút. Ta chạy lại 4 lượt test, cùng model, đổi 3 thứ. Script: `experiments/denoise/ronin/ablation.py`.
+
+| Cấu hình | Sai ở điểm quay đầu | Sai lúc về đích | Sai hướng |
+|---|---|---|---|
+| E6 như app (bám tuyến, la bàn, trừ sai lệch gyro) | 0,0 m (bị kẹp) | 0,0 m (bị kẹp) | 1,2° |
+| Tự do, la bàn, trừ sai lệch gyro | 14,1 m | 7,8 m | 17,3° |
+| Tự do, hướng từ đoạn đường đầu | 7,7 m | 7,8 m | 6,6° |
+| Tự do, la bàn, không trừ sai lệch gyro | 10,2 m | 3,1 m | 7,9° |
+| Bám tuyến, la bàn, không trừ sai lệch gyro | 0,0 m (bị kẹp) | 0,0 m (bị kẹp) | 0,6° |
+| E0 tự do (so sánh) | 27,1 m | 24,3 m | 9,0° |
+
+Trung bình 4 lượt, đoạn đi 47,4 m rồi quay về. "Tự do" = chỉ cộng dồn vận tốc từ điểm đầu, không kéo về tuyến (đúng setup paper). Sai quãng không đổi ở mọi cấu hình RoNIN (dư 14%), vì quãng không phụ thuộc hướng.
+
+Đọc bảng:
+- **Không có tuyến, RoNIN vẫn hơn E0 rõ:** sai lúc về đích 3 đến 8 m so với 24 m.
+- **Sai ở điểm quay đầu phần lớn là sai quãng:** dư 14% của 47,4 m là khoảng 6,8 m dọc theo hướng đi. Bám tuyến không sửa được loại sai này; chỉ khúc cua có độ dài đã biết mới sửa được. Con số 0,0 m khi bám tuyến là do chấm bị kẹp ở mốc, không phải do RoNIN đúng tuyệt đối.
+- **Không nên trừ sai lệch gyro từ lúc người dùng cầm máy đứng chờ.** 8 giây đầu máy rung 2 đến 5 °/s vì cầm tay. Trung bình đoạn đó (0,1 đến 0,5 °/s) là chuyển động tay, không phải sai lệch cảm biến. Trừ đi làm hướng trôi thêm: sai lúc về đích 7,8 m so với 3,1 m khi không trừ. Gyro điện thoại đã được hệ điều hành hiệu chỉnh. Web và backend hiện không trừ là đúng. E6 trong bảng chính vẫn để mặc định có trừ (giữ để so với số cũ).
+- **Lấy hướng từ đoạn đường đầu thay la bàn** giảm sai hướng từ 17,3° xuống 6,6° khi không bám tuyến. Đúng với giả định người dùng bắt đầu đi dọc đoạn đầu. Đáng thử trên lượt có la bàn nhiễu lúc khởi đầu.
+- **Chưa đo được:** chỉ chặn tường, không kéo về tuyến (tuyến KTX không có tường); và lượt có khúc cua. 4 lượt đều là hành lang thẳng, 1 người.
+- **Chốt:** giữ nguyên cách app đang chạy (bám tuyến, la bàn cộng 300°, không trừ sai lệch gyro), trùng cấu hình tốt nhất trong bảng. Ngày 2026-10-04 Dương thử chế độ RoNIN trên điện thoại thật: chấm bám khá tốt (đánh giá bằng mắt, chưa có số đo).
+
 ## Nguồn
 
 1. Robust Determination of Smartphone Heading by Mitigation of Magnetic Anomalies, NAVIGATION 71(1), 2024. https://navi.ion.org/content/71/1/navi.632
