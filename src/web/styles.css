@@ -41,6 +41,8 @@ input { font: inherit; }
 
 /* ---------- panel pieces ---------- */
 .section-label { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .4px; text-transform: uppercase; }
+.topbar { flex: none; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 10px; }
+.topbar[hidden] { display: none; }
 .search-pill { height: 52px; border-radius: 26px; background: var(--chip); display: flex; align-items: center; gap: 12px; padding: 0 16px; text-align: left; width: 100%; color: var(--muted); font-size: 15px; }
 .search-pill:hover { background: #e8eaed; }
 .hint { font-size: 13px; color: var(--muted); line-height: 1.5; }
@@ -64,6 +66,8 @@ input { font: inherit; }
 .chip:hover { background: #f8f9fa; }
 .chip.on { background: var(--blue-soft); border-color: var(--blue-stroke); color: var(--blue); }
 .chip.square { border-radius: 8px; font-weight: 400; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.chips.floors .chip { min-width: 40px; justify-content: center; padding: 0 10px; } /* search: one chip per floor */
 
 .summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .summary b { font-size: 26px; font-weight: 500; color: var(--green); }
@@ -187,11 +191,11 @@ input { font: inherit; }
 }
 .pin-shaft { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 14px; background: #fff; border: 2px solid var(--blue); display: grid; place-items: center; color: var(--blue); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 
-/* ---------- phones: map full screen, panel becomes a bottom sheet ---------- */
+/* ---------- phones: map full screen, From / To bar on top, panel becomes a bottom sheet ---------- */
 @media (max-width: 760px) {
   .app { display: block; }
   .map { position: fixed; inset: 0; }
-  .panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 52dvh; border-right: none; border-radius: 24px 24px 0 0; box-shadow: 0 -2px 16px rgba(0,0,0,.12); padding-bottom: env(safe-area-inset-bottom); transition: max-height 220ms ease; }
+  .panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 46dvh; border-right: none; border-radius: 24px 24px 0 0; box-shadow: 0 -2px 16px rgba(0,0,0,.12); padding-bottom: env(safe-area-inset-bottom); transition: max-height 220ms ease; }
   .panel.collapsed { max-height: 168px; }
   .panel.full { top: 0; max-height: none; border-radius: 0; }
   .sheet-handle { display: grid; place-items: center; height: 20px; flex: none; }
@@ -200,6 +204,14 @@ input { font: inherit; }
   .brand { padding: 4px 16px 8px; }
   .brand-logo { width: 32px; height: 32px; border-radius: 10px; }
   .brand-name { font-size: 16px; }
-  .view-chip { left: 12px; top: 12px; }
-  .map-controls { right: 12px; top: 12px; }
+  /* From / To bar over the top of the map; --top-h (set by app.js) pushes the map chrome below it */
+  .topbar { position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); padding: 6px 6px 8px; gap: 6px; background: #fff; border-radius: 20px; box-shadow: var(--shadow); }
+  .topbar .route-card { border: none; padding: 0 0 0 10px; }
+  .topbar .route-field { height: 46px; }
+  .topbar .route-rail { padding: 17px 0 13px; }
+  .topbar .chips { padding: 0 4px; }
+  .view-chip { left: 12px; top: calc(12px + var(--top-h, 0px)); }
+  .map-controls { right: 12px; top: calc(12px + var(--top-h, 0px)); max-height: calc(100dvh - var(--top-h, 0px) - var(--sheet-h, 0px) - 24px); }
+  .rail { min-height: 0; overflow-y: auto; scrollbar-width: none; flex: 0 1 auto; }
+  .map-controls .fab { flex: none; }
 }
