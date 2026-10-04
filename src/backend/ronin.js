@@ -1,4 +1,4 @@
-// RoNIN positioning mode: the phone streams raw motion samples over WebSocket /ronin, the server runs the RoNIN
+// RoNIN positioning mode: the phone streams raw motion samples over WebSocket /api/ronin, the server runs the RoNIN
 // ResNet (Herath et al., ICRA 2020; models/ronin_resnet.onnx, exported by experiments/denoise/ronin/export_onnx.py)
 // and sends back the walking velocity every CHUNK_S seconds. Same pipeline as experiment E6 (ronin/run.py):
 // gyro + acceleration rotated into a gravity-aligned frame, 200 Hz, windows of 200 samples every 10, averaged
@@ -101,12 +101,12 @@ function predictor() {
   };
 }
 
-// WebSocket /ronin. noServer + own upgrade check: two path-based ws servers on one http server would reject
+// WebSocket /api/ronin (under /api/: the VPS proxy, Caddy, forwards only /api/* and /live to Node). noServer + own upgrade check: two path-based ws servers on one http server would reject
 // each other's upgrades (see live.js).
 function attachRonin(server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   server.on('upgrade', (req, socket, head) => {
-    if (new URL(req.url, 'http://x').pathname === '/ronin') wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws));
+    if (new URL(req.url, 'http://x').pathname === '/api/ronin') wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws));
   });
   wss.on('connection', ws => {
     const send = (t, x, y) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'v', t, v: [x, y] })); };

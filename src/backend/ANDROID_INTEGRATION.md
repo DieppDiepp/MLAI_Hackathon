@@ -11,7 +11,7 @@ Tài liệu này dành cho agent làm app Android. Mọi thứ cần biết đ�
   1. `GET /api/floors`: dữ liệu bản đồ mọi tầng, kèm hằng số định vị dùng chung (`positioning`).
   2. `GET /api/route`: tìm đường, kể cả khác tầng.
   3. WebSocket `/live`: gửi vị trí, hướng đi và trạng thái chỉ đường của người dùng lên trang CRM của bác sĩ. Kèm nút "Tôi bị lạc".
-  4. WebSocket `/ronin`: chế độ định vị RoNIN. App gửi cảm biến thô, server chạy mạng RoNIN, trả vận tốc đi bộ (mục 7b).
+  4. WebSocket `/api/ronin`: chế độ định vị RoNIN. App gửi cảm biến thô, server chạy mạng RoNIN, trả vận tốc đi bộ (mục 7b).
 - Không có đăng nhập, không cần token.
 - Không sửa được backend từ phía app. Cần đổi API thì báo lại cho team backend.
 
@@ -69,7 +69,7 @@ App thêm: vị trí người dùng tự di chuyển trên bản đồ theo cả
 | # | Tính năng | Hành vi trên web |
 |---|---|---|
 | P1 | Chế độ Baseline | Đếm bước, hướng từ gyro và la bàn, bám tuyến (mục 7). Mặc định |
-| P2 | Chế độ RoNIN | Cảm biến gửi lên `/ronin`, server trả vận tốc, mỗi vận tốc thành một bước (mục 7b) |
+| P2 | Chế độ RoNIN | Cảm biến gửi lên `/api/ronin`, server trả vận tốc, mỗi vận tốc thành một bước (mục 7b) |
 | P3 | Nút đổi chế độ | Nút nổi trên bản đồ, ngay dưới nút căn giữa. Chữ "Baseline" hoặc "RoNIN". Đang ở RoNIN thì nút nền xanh, chữ trắng. Bấm là đổi chế độ và học lại hướng bắc của RoNIN từ đầu. Lựa chọn lưu lại (SharedPreferences), mở lại app vẫn giữ |
 | P4 | Mất kết nối RoNIN | Dòng trạng thái định vị ghi "RoNIN (mất kết nối)". Tự nối lại sau 2 giây. Không tự chuyển về Baseline |
 
@@ -291,7 +291,7 @@ App đã có phần đếm bước và hướng. Nối phần đó với bản �
 - La bàn bị nhiễu gần thang máy, tủ kim loại. Bước 4 và bước 6 giảm ảnh hưởng, không xóa hết.
 - Cảm biến chỉ chạy khi app đang mở. Không theo dõi nền.
 
-## 7b. Chế độ RoNIN: WebSocket `/ronin`
+## 7b. Chế độ RoNIN: WebSocket `/api/ronin`
 
 ### Vì sao
 
@@ -303,13 +303,13 @@ RoNIN (Herath và cộng sự, ICRA 2020) là mạng nơ-ron đoán vận tốc 
 
 | Phía | Việc |
 |---|---|
-| App | Đọc cảm biến 200 Hz, gửi lên `/ronin`. Nhận vận tốc, đổi thành bước, đưa vào đúng phần bám tuyến của Baseline (mục 7 bước 1, 5, 6) |
+| App | Đọc cảm biến 200 Hz, gửi lên `/api/ronin`. Nhận vận tốc, đổi thành bước, đưa vào đúng phần bám tuyến của Baseline (mục 7 bước 1, 5, 6) |
 | Backend | Xoay cảm biến về khung thẳng đứng, chạy mạng RoNIN, mỗi 0,5 s trả một vận tốc |
 
 ### Kết nối
 
 ```
-wss://45-128-222-24.sslip.io/ronin
+wss://45-128-222-24.sslip.io/api/ronin
 ```
 
 Nối khi chế độ RoNIN bật, đóng khi tắt. Mất kết nối thì tự nối lại sau 2 giây.
@@ -561,7 +561,7 @@ class LiveClient(
 ## 11. Không làm
 
 - Không tự tính lại số mét, số phút. Dùng `meters`, `minutes`, `assumptions` từ server.
-- Không gửi dữ liệu cảm biến thô lên server, trừ chế độ RoNIN (`/ronin`).
+- Không gửi dữ liệu cảm biến thô lên server, trừ chế độ RoNIN (`/api/ronin`).
 - Không nhúng model RoNIN vào app (giấy phép, xem mục 7b).
 - Không ghi cứng hằng số định vị. Đọc từ `positioning` trong `/api/floors`.
 - Không viết cứng danh sách tầng, phòng. Luôn đọc từ `/api/floors`.
