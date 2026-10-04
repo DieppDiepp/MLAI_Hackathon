@@ -13,7 +13,7 @@ module.exports = {
   // off the route: ask a new route after every_m metres off it, or after pause_ms without a step;
   // at most one request per min_gap_ms
   reroute: { every_m: 10, pause_ms: 2000, min_gap_ms: 5000 },
-  // RoNIN mode (WebSocket /ronin, see ronin.js): one pseudo step per velocity of at least min_speed_mps,
+  // RoNIN mode (WebSocket /api/ronin, see ronin.js): one pseudo step per velocity of at least min_speed_mps,
   // length = speed * chunk_s; north from the circular mean of the first warmup_samples compass readings (4 Hz)
   ronin: { chunk_s: CHUNK_S, min_speed_mps: 0.2, warmup_samples: 8 },
   // algorithm constants, names as in pdr.js: step detector, step learner, heading fusion, route tracker

@@ -1,4 +1,4 @@
-// Run: npm test. Frame math and chunking of ronin.js, then one pass through WebSocket /ronin with the real model.
+// Run: npm test. Frame math and chunking of ronin.js, then one pass through WebSocket /api/ronin with the real model.
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
@@ -32,11 +32,11 @@ test('one velocity per 0.5 s, mean of 10 windows, gravity always up', async () =
   }
 });
 
-test('WebSocket /ronin: a phone lying still does not walk', async () => {
+test('WebSocket /api/ronin: a phone lying still does not walk', async () => {
   const server = http.createServer();
   attachRonin(server);
   await new Promise(r => server.listen(0, r));
-  const ws = new WebSocket(`ws://localhost:${server.address().port}/ronin`);
+  const ws = new WebSocket(`ws://localhost:${server.address().port}/api/ronin`);
   await new Promise(r => ws.on('open', r));
   const got = new Promise(r => ws.on('message', raw => r(JSON.parse(raw))));
   ws.send(JSON.stringify({ type: 'imu', s: still(2) }));

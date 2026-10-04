@@ -10,12 +10,12 @@ npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.j
 
 | File | Nội dung |
 |---|---|
-| `server.js` | Server Express: 2 API bên dưới, bật CORS cho mọi nguồn, gắn WebSocket `/live` và `/ronin` |
+| `server.js` | Server Express: 2 API bên dưới, bật CORS cho mọi nguồn, gắn WebSocket `/live` và `/api/ronin` |
 | `routing.js` | Thuật toán tìm đường A* trên lưới, đi khác tầng qua thang máy hoặc thang bộ |
 | `live.js` | Kênh realtime giữa bệnh nhân và bác sĩ. Trạng thái giữ trong bộ nhớ, mất khi khởi động lại |
 | `scale.js` | Tỉ lệ mét từng tầng, theo 2 trục (`pxPerM = [sx, sy]`): lấy `scale.px_per_m` của file tầng, không có thì lấy kích thước tòa nhà đo trên Google Maps (80 x 50 m). Dùng tính số mét của đường đi, gửi cho app trong `assumptions.pxPerM` |
 | `data/` | JSON bản đồ từng tầng (`tang-<số>.json`, tầng hầm là `tang-b<số>.json`; hiện có B1, 1 đến 5, 7, 8, không có tầng 6 vì là văn phòng nội bộ), đã ghép chung hệ tọa độ, lấy tầng 2 làm chuẩn. `server.js` tự nạp mọi file `tang-<số>.json` và `tang-b<số>.json` trong thư mục này, thêm tầng không cần sửa code. Tầng hầm B<số> có `level` âm (B1 là -1). Mỗi tầng có thêm khóa `short` ("B1", "4") là tên ngắn để hiện trên nút tầng. Nguồn: các lượt `claude -p` ở `generate_map_pipeline/runs/hoanmy_thuduc/tang-*_claude/`, có thêm khóa `you_are_here` (vị trí bảng "Bạn ở đây"). Ghép và chép bằng `generate_map_pipeline/tools/sync_backend.py`. Thứ tự phòng đổi theo từng lần chạy, nên kiểm tra lại các số phòng ghi cứng (`DEFAULT_FROM`, `DEFAULT_TO` trong `src/web/app.js`, test) |
-| `ronin.js` | Chế độ định vị RoNIN: nhận mẫu cảm biến thô qua WebSocket `/ronin`, chạy mạng RoNIN, trả vận tốc đi bộ. Xem mục dưới |
+| `ronin.js` | Chế độ định vị RoNIN: nhận mẫu cảm biến thô qua WebSocket `/api/ronin`, chạy mạng RoNIN, trả vận tốc đi bộ. Xem mục dưới |
 | `models/ronin_resnet.onnx` | Mạng RoNIN ResNet (18,5 MB), xuất từ checkpoint của tác giả bằng `experiments/denoise/ronin/export_onnx.py`. Giấy phép SFU: chỉ nghiên cứu phi thương mại |
 | `positioning.js` | Hằng số định vị dùng chung cho web và app Android, trả trong `/api/floors`. Hằng số của bệnh viện (hướng bắc 300°) nằm ở đây. Hằng số thuật toán lấy từ `src/web/pdr.js`, nơi duy nhất ghi chúng |
 | `rooms.js` | Đổi tên phòng từ CRM, lưu ở `data/overrides.json` |
@@ -63,7 +63,7 @@ Client gửi: `{"type":"ack","id":str}` (bấm "Tôi đang tới") và `{"type":
 
 Không có đăng nhập: ai biết địa chỉ đều nối được với vai bác sĩ. Chỉ dùng cho demo.
 
-## WebSocket `/ronin`
+## WebSocket `/api/ronin`
 
 Chế độ định vị thứ 2 của web (nút "Baseline / RoNIN" trên bản đồ). Baseline là cách cũ trong `src/web/pdr.js`: đếm bước, hướng từ gyro và la bàn. RoNIN (Herath và cộng sự, ICRA 2020) là mạng nơ-ron đoán vận tốc đi bộ từ gyro và gia tốc. Thí nghiệm E6 trong `experiments/denoise/` đo được: sai hướng 1,2° so với 7,9°, sai quãng 14% so với 55%.
 
@@ -78,6 +78,7 @@ Client gửi khoảng 4 lần mỗi giây: `{"type":"imu","s":[[t, ax, ay, az, r
 Server trả mỗi 0,5 s: `{"type":"v","t":giây,"v":[x,y]}`, vận tốc (m/s) trong khung tương đối của `deviceorientation`. Client tự xoay khung về hướng bắc bằng la bàn 2 s đầu. Mỗi tin có tốc độ từ 0,2 m/s trở lên thành 1 bước giả dài `tốc độ x 0,5 s`.
 
 - Cách tính giống E6 (`experiments/denoise/ronin/run.py`): xoay gyro và gia tốc về khung thẳng đứng, nội suy 200 Hz, cửa sổ 200 mẫu, mỗi 10 mẫu một cửa sổ, lấy trung bình mỗi 0,5 s. Đã so trên 1 lượt đi thật: lệch trung vị 0,013 m/s so với bản Python, qua đường đi của web ra đúng 211 bước, 108,26 m như Python.
+- Đường nằm dưới `/api/` vì Caddy trên VPS chỉ chuyển `/api/*` và `/live` sang Node. Đường khác Caddy tự trả 404, kể cả WebSocket. Thêm WebSocket mới thì đặt dưới `/api/`, hoặc sửa cấu hình Caddy trên VPS.
 - Trễ khoảng 1,5 s: mỗi cửa sổ nhìn trước 1 s dữ liệu.
 - Ngắt quá 0,5 s (ẩn trang) thì server bắt đầu lại luồng.
 - Chưa thử trên điện thoại thật. Trình duyệt thường cho 60 Hz, model học ở 200 Hz, thí nghiệm dùng phyphox 100 Hz.

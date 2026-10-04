@@ -826,7 +826,7 @@ window.addEventListener('deviceorientationabsolute', e => { // Android Chrome co
 function roninReset() { Object.assign(ronin, { batch: [], warm: [], offset: null, route: 0, raw: null }); }
 function roninConnect() {
   if (!ronin.on || ronin.ws) return;
-  const ws = ronin.ws = new WebSocket(`${window.WS_BASE}/ronin`);
+  const ws = ronin.ws = new WebSocket(`${window.WS_BASE}/api/ronin`);
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
