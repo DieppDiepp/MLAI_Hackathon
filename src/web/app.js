@@ -43,7 +43,7 @@ const el = {
   panel: $('panel'), body: $('panel-body'), map: $('map'), world: $('world'), overlay: $('overlay'),
   lines: $('overlay-lines'), items: $('overlay-items'), chip: $('view-chip'), rail: $('rail'),
   empty: $('empty-card'), status: $('map-status'), lang: $('lang-btn'), hospital: $('hospital-name'),
-  recenter: $('recenter-btn')
+  recenter: $('recenter-btn'), top: $('topbar')
 };
 
 // ---------------------------------------------------------------- text helpers
@@ -117,7 +117,7 @@ async function loadFloors() {
     el.status.hidden = true;
     buildWorld();
     renderAll();
-    go('all', false);
+    go(S.from ? S.from.floor : S.floors.find(f => f.data).id, false); // open in 2D; 3D only on the user's tap
     updateRoute(false);
   } catch (e) {
     el.status.textContent = 'Không tải được dữ liệu bản đồ: ' + e.message;
@@ -144,7 +144,7 @@ async function updateRoute(focus = true, keepNav = false) {
   S.steps = buildSteps();
   if (keepNav) { S.nav = !S.plan.error; S.step = 0; if (S.nav) pdrStart(); }
   renderAll();
-  if (focus && S.plan && !S.plan.error) go(S.plan.transfer ? 'all' : S.plan.segments[0].floor);
+  if (focus && S.plan && !S.plan.error) go(S.plan.segments[0].floor); // start floor in 2D, never an automatic 3D
 }
 
 // Route from the server -> 1 step (same floor) or 3 steps (walk, change floor, walk).
@@ -166,7 +166,7 @@ function buildSteps() {
     {
       kind: 'shaft', icon: p.transfer.kind === 'elevator' ? 'elevator' : 'stairs',
       title: (up ? T('Lên ', 'Go up to ') : T('Xuống ', 'Go down to ')) + floorName(s2.floor),
-      sub: T('Bằng ', 'Via ') + shaft, view: 'all', meters: 0, transfer: true
+      sub: T('Bằng ', 'Via ') + shaft, view: s1.floor, meters: 0, transfer: true // the shaft on the floor the user stands on
     },
     { kind: 'dest', icon: 'flag', title: walk + dest, sub: `${floorName(s2.floor)} · ${m(s2.meters)}`, view: s2.floor, meters: s2.meters }
   ];
@@ -201,7 +201,15 @@ function project(p, z, cam = S.cam) {
 }
 function insets() {
   const bottom = isMobile() && !el.panel.classList.contains('full') ? el.panel.offsetHeight + 12 : 20;
-  return { top: 84, bottom, left: 20, right: 76 };
+  return { top: 84 + topHeight(), bottom, left: 20, right: 76 };
+}
+// Phones: the From / To bar floats over the top of the map; the map chrome and the camera start below it.
+const topHeight = () => (isMobile() && !el.top.hidden ? el.top.offsetHeight + 8 : 0);
+// CSS sizes for the map chrome: below the top bar, above the bottom sheet (the floor rail scrolls if short)
+function setChromeVars() {
+  const root = document.documentElement.style;
+  root.setProperty('--top-h', `${topHeight()}px`);
+  root.setProperty('--sheet-h', `${isMobile() && !el.panel.classList.contains('full') ? el.panel.offsetHeight : 0}px`);
 }
 const frameOf = f => (f && f.data ? f.data.frame : [60, 40, PW - 60, PH - 40]);
 const corners = fr => [[fr[0], fr[1]], [fr[2], fr[1]], [fr[2], fr[3]], [fr[0], fr[3]]];
@@ -516,6 +524,9 @@ function renderPanel() {
   el.lang.textContent = S.lang === 'vi' ? 'VI' : 'EN';
   el.hospital.textContent = S.hospital ? T(S.hospital.name, S.hospital.name_en) : '';
   el.panel.classList.toggle('full', !!S.search);
+  el.top.hidden = !!S.search || S.nav;
+  if (!el.top.hidden) el.top.innerHTML = routeFormHtml();
+  setChromeVars();
   if (S.search) return renderSearch();
 
   const html = [];
@@ -543,17 +554,33 @@ function helpHtml() {
 }
 
 function idleHtml() {
-  return `<button class="search-pill" data-action="search" data-arg="to"><span class="ms">search</span>${esc(T('Bạn muốn đến đâu?', 'Where do you want to go?'))}</button>
-    ${S.from ? `<div class="hint">${esc(T('Điểm xuất phát', 'Starting point'))}: <b>${esc(placeName(S.from))}</b> · ${esc(floorName(S.from.floor))}.
-      <a href="#" data-action="search" data-arg="from">${esc(T('Đổi', 'Change'))}</a></div>` : ''}
-    <div class="hint">${esc(T('Hoặc mở một tầng, chạm vào phòng hoặc chỗ bạn đang đứng trên bản đồ.', 'Or open a floor and tap a room or the spot where you stand.'))}</div>`;
+  return `<div class="hint">${esc(T('Chọn điểm đến ở ô phía trên. Hoặc mở một tầng, chạm vào phòng hoặc chỗ bạn đang đứng trên bản đồ.',
+    'Pick a destination in the box above. Or open a floor and tap a room or the spot where you stand.'))}</div>`;
+}
+
+// Elevator / stairs choice. Desktop: under From / To. Phones: in the bottom sheet, to keep the top bar short.
+function prefChipsHtml() {
+  const prefs = [['any', T('Nhanh nhất', 'Fastest'), 'bolt'], ['elevator', T('Chỉ thang máy', 'Elevator only'), 'accessible'], ['stair', T('Chỉ thang bộ', 'Stairs only'), 'stairs']];
+  return `<div class="chips">${prefs.map(([k, label, icon]) => `<button class="chip${S.pref === k ? ' on' : ''}" data-action="pref" data-arg="${k}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('')}</div>`;
+}
+
+// From / To fields, swap and close.
+function routeFormHtml() {
+  const field = (key, label, t, empty) => `<button class="route-field" data-action="search" data-arg="${key}">
+      <small>${esc(label)}${t ? ' · ' + esc(floorName(t.floor)) : ''}</small>
+      <span class="${t ? '' : 'placeholder'}">${esc(t ? placeName(t) : empty)}</span></button>`;
+  return `<div class="route-card">
+      <div class="route-rail"><div class="dot-start"></div><div class="dash"></div><span class="ms fill sm">location_on</span></div>
+      <div class="route-fields">${field('from', T('Từ', 'From'), S.from, T('Bạn đang ở đâu?', 'Where are you now?'))}${field('to', T('Đến', 'To'), S.to, T('Bạn muốn đến đâu?', 'Where do you want to go?'))}</div>
+      <div class="route-actions">${S.to ? `
+        <button class="icon-btn" data-action="clear-route" aria-label="${esc(T('Đóng lộ trình', 'Close route'))}"><span class="ms">close</span></button>
+        <button class="icon-btn" data-action="swap" aria-label="${esc(T('Đổi chiều', 'Swap'))}"><span class="ms" style="color:var(--ink)">swap_vert</span></button>` : ''}
+      </div>
+    </div>
+    ${S.to && !isMobile() ? prefChipsHtml() : ''}`;
 }
 
 function routeHtml() {
-  const field = (key, label, t) => `<button class="route-field" data-action="search" data-arg="${key}">
-      <small>${esc(label)}${t ? ' · ' + esc(floorName(t.floor)) : ''}</small>
-      <span class="${t ? '' : 'placeholder'}">${esc(t ? placeName(t) : T('Chọn điểm', 'Choose a place'))}</span></button>`;
-  const prefs = [['any', T('Nhanh nhất', 'Fastest'), 'bolt'], ['elevator', T('Chỉ thang máy', 'Elevator only'), 'accessible'], ['stair', T('Chỉ thang bộ', 'Stairs only'), 'stairs']];
   let result = '';
   const p = S.plan;
   if (S.loading) result = `<div class="loading-row"><div class="spinner"></div>${esc(T('Đang tìm đường…', 'Finding a route…'))}</div>`;
@@ -571,16 +598,7 @@ function routeHtml() {
       <div class="section-label">${esc(T('Các bước', 'Steps'))}</div>
       ${stepsHtml(-1)}`;
   }
-  return `<div class="route-card">
-      <div class="route-rail"><div class="dot-start"></div><div class="dash"></div><span class="ms fill sm">location_on</span></div>
-      <div class="route-fields">${field('from', T('Từ', 'From'), S.from)}${field('to', T('Đến', 'To'), S.to)}</div>
-      <div class="route-actions">
-        <button class="icon-btn" data-action="clear-route" aria-label="${esc(T('Đóng lộ trình', 'Close route'))}"><span class="ms">close</span></button>
-        <button class="icon-btn" data-action="swap" aria-label="${esc(T('Đổi chiều', 'Swap'))}"><span class="ms" style="color:var(--ink)">swap_vert</span></button>
-      </div>
-    </div>
-    <div class="chips">${prefs.map(([k, label, icon]) => `<button class="chip${S.pref === k ? ' on' : ''}" data-action="pref" data-arg="${k}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('')}</div>
-    ${result}`;
+  return (isMobile() ? prefChipsHtml() : '') + result;
 }
 
 function stepsHtml(current) {
@@ -644,6 +662,7 @@ function renderSearch() {
         <div class="search-box"><input id="search-input" autocomplete="off"><button class="icon-btn" data-action="clear-query" aria-label="${esc(T('Xóa', 'Clear'))}"><span class="ms md">close</span></button></div>
       </div>
       <div class="chips" id="quick-chips"></div>
+      <div class="chips wrap floors" id="floor-chips"></div>
       <div class="section-label" id="results-label"></div>
       <div class="results" id="results"></div>`;
     input = el.body.querySelector('#search-input');
@@ -654,8 +673,14 @@ function renderSearch() {
   const quick = [[T('Thang máy', 'Elevator'), 'elevator', 'thang may'], [T('Vệ sinh', 'Toilet'), 'wc', 've sinh'], [T('Khám', 'Clinic'), 'stethoscope', 'kham'], [T('Quầy', 'Counter'), 'support_agent', 'quay'], [T('Cách ly', 'Isolation'), 'shield', 'cach ly']];
   el.body.querySelector('#quick-chips').innerHTML = quick.map(([label, icon, term]) =>
     `<button class="chip square${norm(S.search.q) === term ? ' on' : ''}" data-action="quick" data-arg="${term}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('');
-  const results = searchRooms(S.search.q);
-  el.body.querySelector('#results-label').textContent = S.search.q.trim() ? T(`${results.length} kết quả`, `${results.length} results`) : T('Tất cả phòng & khoa', 'All rooms & departments');
+  // one chip per mapped floor: browse a floor without scrolling the whole hospital or typing
+  const floors = [[null, T('Tất cả tầng', 'All floors'), T('Tất cả tầng', 'All floors')]]
+    .concat(S.floors.filter(f => f.data).map(f => [f.id, f.short || String(f.level), floorName(f.id)]));
+  el.body.querySelector('#floor-chips').innerHTML = floors.map(([id, label, name]) =>
+    `<button class="chip square${S.search.floor === id ? ' on' : ''}" data-action="search-floor" data-arg="${id || ''}" aria-label="${esc(name)}">${id ? '' : '<span class="ms sm">layers</span>'}${esc(label)}</button>`).join('');
+  const results = searchRooms(S.search.q, S.search.floor);
+  const where = S.search.floor ? floorName(S.search.floor) + ' · ' : '';
+  el.body.querySelector('#results-label').textContent = where + (S.search.q.trim() || S.search.floor ? T(`${results.length} kết quả`, `${results.length} results`) : T('Tất cả phòng & khoa', 'All rooms & departments'));
   el.body.querySelector('#results').innerHTML = results.length ? results.map(({ f, r, i }) => `<button class="result" data-action="pick" data-arg="${f.id}:${i}">
       <div class="swatch" style="background:${esc(r.color || '#90a4ae')}"><span class="ms sm">${roomIcon(r)}</span></div>
       <div class="result-text"><b>${esc(roomName(r))}</b><span>${esc(roomAlt(r) || '—')}</span></div>
@@ -664,10 +689,10 @@ function renderSearch() {
 }
 
 // Accent-insensitive search over Vietnamese and English names ("phong kham" finds "PHÒNG KHÁM").
-function searchRooms(q) {
+function searchRooms(q, floor = null) {
   const nq = norm(q).trim(), all = [];
   const num = r => /^\d+$/.test(r.name);  // inpatient rooms ("401") and bed numbers: only found by typing the number
-  for (const f of S.floors) if (f.data) f.data.rooms.forEach((r, i) => { if (r.name) all.push({ f, r, i }); });
+  for (const f of S.floors) if (f.data && (!floor || f.id === floor)) f.data.rooms.forEach((r, i) => { if (r.name) all.push({ f, r, i }); });
   if (!nq) return all.filter(x => !isShaft(x.r) && !num(x.r));
   const nqNum = nq.replace(/^(phong|p\.?|room)\s*/, '');
   return all.filter(({ r }) => num(r) ? r.name === nqNum : norm(r.name).includes(nq) || norm(r.name_en).includes(nq))
@@ -920,9 +945,10 @@ const actions = {
   },
   lang: () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; document.documentElement.lang = S.lang; S.steps = buildSteps(); renderAll(); },
   'toggle-sheet': () => { el.panel.classList.toggle('collapsed'); },
-  search: field => { S.search = { field, q: '' }; el.panel.classList.remove('collapsed'); el.body.innerHTML = ''; renderPanel(); },
+  search: field => { S.search = { field, q: '', floor: null }; el.panel.classList.remove('collapsed'); el.body.innerHTML = ''; renderPanel(); },
   'close-search': () => { S.search = null; el.body.innerHTML = ''; renderPanel(); refitSoon(); },
   'clear-query': () => { S.search.q = ''; const i = $('search-input'); i.value = ''; i.focus(); renderSearch(); },
+  'search-floor': id => { S.search.floor = id || null; renderSearch(); },
   quick: term => { S.search.q = term; $('search-input').value = term; renderSearch(); },
   help: () => {
     S.live = true; S.help = 'sending';
@@ -996,7 +1022,6 @@ document.addEventListener('keydown', e => {
   if (S.search) actions['close-search']();
   else if (S.nav) actions['exit-nav']();
   else if (S.sel) actions['close-room']();
-  else if (S.view !== 'all') go('all');
 });
 
 // ---------------------------------------------------------------- gestures
@@ -1098,8 +1123,12 @@ function refitSoon() {
   refitTimer = setTimeout(() => { if (!S.userMoved && !S.anim && !following()) go(S.view, false); }, 240);
 }
 // While following, the follow camera re-anchors on its own; a refit would zoom out for a moment.
+let wasMobile = isMobile();
+window.addEventListener('resize', () => { if (isMobile() !== wasMobile) { wasMobile = isMobile(); if (S.floors.length) renderPanel(); } });
 window.addEventListener('resize', () => { if (S.cam && !following()) { clearTimeout(refitTimer); refitTimer = setTimeout(() => go(S.view, false), 120); } });
 // On phones the bottom sheet changes height with its content; keep the map fitted above it.
-new ResizeObserver(() => { if (isMobile() && S.cam) refitSoon(); }).observe(el.panel);
+const sheetObserver = new ResizeObserver(() => { setChromeVars(); if (isMobile() && S.cam) refitSoon(); });
+sheetObserver.observe(el.panel);
+sheetObserver.observe(el.top);
 
 loadFloors();

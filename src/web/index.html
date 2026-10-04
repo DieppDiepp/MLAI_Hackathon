@@ -11,7 +11,7 @@
 </head>
 <body>
   <div class="app">
-    <!-- Left panel on desktop, bottom sheet on phones -->
+    <!-- Left panel on desktop, bottom sheet on phones (its From / To bar floats at the top of the screen) -->
     <aside id="panel" class="panel">
       <button class="sheet-handle" data-action="toggle-sheet" aria-label="Thu gọn / mở rộng"><span></span></button>
       <header class="brand">
@@ -22,6 +22,8 @@
         </div>
         <button class="icon-btn lang-btn" id="lang-btn" data-action="lang" aria-label="Đổi ngôn ngữ">VI</button>
       </header>
+      <!-- From / To: under the brand on desktop, a bar over the top of the map on phones -->
+      <div id="topbar" class="topbar"></div>
       <div id="panel-body" class="panel-body"></div>
     </aside>
 

@@ -40,6 +40,7 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 | C1 | Chạm một phòng | Mở thẻ phòng: tên, tên tiếng Anh, tầng, nhãn "Nối các tầng" nếu là thang. Hai nút "Đến đây" và "Đi từ đây" |
 | C2 | Chạm hành lang (chỗ không phải phòng) | Ghim điểm `{floor, x, y}`. Thẻ "Vị trí đã chọn", ghi "Gần `<phòng gần nhất>`". Hai nút "Tôi đang ở đây" và "Đến đây". Chạm ngoài `frame` thì đóng thẻ |
 | C3 | Tìm kiếm | Ô "Bạn muốn đến đâu?" (chọn điểm đến) hoặc "Bạn đang ở đâu?" (chọn điểm đi). Tìm không dấu trên cả tên tiếng Việt và tiếng Anh: gõ "phong kham" ra "PHÒNG KHÁM". Tên bắt đầu bằng từ khóa xếp lên trước. Tối đa 60 kết quả. Ô trống thì hiện mọi phòng (trừ ô thang). Mỗi dòng: biểu tượng, tên, tên phụ, tầng. Bấm Enter thì chọn kết quả đầu |
+| C4b | Lọc theo tầng | Hàng chip dưới nút tìm nhanh: "Tất cả tầng" rồi một chip cho mỗi tầng có bản đồ, ghi tên ngắn (`short`: B1, 1, 2...), xuống dòng khi hết chỗ. Chọn một tầng thì chỉ hiện phòng tầng đó, kết hợp được với từ khóa. Dòng đầu danh sách ghi "Tầng 2 · 19 kết quả". Mở ô tìm thì luôn về "Tất cả tầng" |
 | C4 | Nút tìm nhanh | 5 nút dưới ô tìm: Thang máy (`thang may`), Vệ sinh (`ve sinh`), Khám (`kham`), Quầy (`quay`), Cách ly (`cach ly`). Bấm thì điền từ khóa vào ô tìm |
 | C5 | Điểm đi mặc định | Người dùng chọn điểm đến mà chưa có điểm đi thì điểm đi là Quầy đăng ký khám, `tang-2:40`. Chọn điểm đến trùng điểm đi mặc định thì mở ô tìm điểm đi |
 
@@ -47,8 +48,8 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 
 | # | Tính năng | Hành vi trên web |
 |---|---|---|
-| D1 | Thẻ lộ trình | Ô "Từ" và "Đến" kèm tên tầng, bấm vào ô thì mở tìm kiếm cho ô đó. Nút đổi chiều (hoán đổi điểm đi, điểm đến). Nút đóng (bỏ điểm đến) |
-| D2 | Chọn loại thang | 3 nút: "Nhanh nhất" (`any`), "Chỉ thang máy" (`elevator`), "Chỉ thang bộ" (`stair`). Đổi thì tìm đường lại |
+| D1 | Thẻ lộ trình | Ô "Từ" và "Đến" kèm tên tầng, bấm vào ô thì mở tìm kiếm cho ô đó. Chưa có điểm đến thì ô "Đến" ghi "Bạn muốn đến đâu?". Nút đổi chiều (hoán đổi điểm đi, điểm đến) và nút đóng (bỏ điểm đến) chỉ hiện khi đã có điểm đến. **Điện thoại:** thẻ nằm trên cùng màn hình, nổi trên bản đồ (nhãn tầng và cột chọn tầng nằm ngay dưới thẻ), luôn hiện trừ lúc đang tìm kiếm hoặc đang dẫn đường. Tóm tắt, nút bắt đầu, các bước nằm ở tấm vuốt phía dưới. **Máy tính:** thẻ nằm đầu panel trái, dưới tên bệnh viện |
+| D2 | Chọn loại thang | Điện thoại: đầu tấm vuốt dưới. Máy tính: ngay dưới thẻ lộ trình. 3 nút: "Nhanh nhất" (`any`), "Chỉ thang máy" (`elevator`), "Chỉ thang bộ" (`stair`). Đổi thì tìm đường lại |
 | D3 | Tóm tắt | "`<minutes>` phút", "`<meters>` m · qua `<tên thang>`" hoặc "cùng tầng". Đang tìm thì hiện "Đang tìm đường…" |
 | D4 | Danh sách bước | Các bước như mục 6. Bấm một bước thì bản đồ chuyển tới tầng của bước đó |
 | D5 | Báo lỗi | `no-shaft`: "Không có `<thang>` nối `<tầng>` với `<tầng>`. Thử chọn "Nhanh nhất"." `no-path`: "Không tìm được đường đi giữa hai điểm này." Mất mạng: "Không kết nối được máy chủ." |
@@ -88,7 +89,8 @@ App thêm: vị trí người dùng tự di chuyển trên bản đồ theo cả
 | G2 | Tên phòng | Đổi chữ in hoa sang viết hoa chữ đầu câu: "PHÒNG KHÁM NỘI" thành "Phòng khám nội". Từ ngắn không có nguyên âm (ví dụ "CT") giữ nguyên. Thang máy thêm mã ngắn từ `link`: `elevator-EF` thành "Thang máy EF". Phòng không tên thì ghi "Không tên". Tên phụ là tên ở ngôn ngữ còn lại (thang thì không có tên phụ) |
 | G3 | Tên bệnh viện | Hiện ở đầu màn hình, lấy từ `hospital` |
 | G4 | Lỗi tải bản đồ | "Không tải được dữ liệu bản đồ: `<lỗi>`" |
-| G5 | Phím quay lại | Android: nút Back đóng lần lượt: tìm kiếm, rồi dẫn đường, rồi thẻ phòng, rồi về xem tất cả tầng. Web làm việc này bằng phím Esc |
+| G5 | Phím quay lại | Android: nút Back đóng lần lượt: tìm kiếm, rồi dẫn đường, rồi thẻ phòng. Không tự chuyển sang xem 3D. Web làm việc này bằng phím Esc |
+| G6 | Không tự vào 3D | Mở app, tìm đường (kể cả khác tầng), sang bước đổi tầng: luôn ở sơ đồ 2D. App mở ở tầng của điểm đi. Bước "Lên/Xuống tầng" hiện tầng đang đứng (ô thang). Chỉ vào 3D khi người dùng bấm nút 3D trên thanh chọn tầng hoặc nút "Xem tất cả tầng" (B5). Lý do: chuyển 3D tự động gây chói mắt |
 
 ## 3. Địa chỉ
 
