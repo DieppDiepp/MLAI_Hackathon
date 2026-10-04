@@ -21,8 +21,9 @@ const PDR = (() => {
   // Step detection on the acceleration magnitude: peak above an adaptive threshold, then a valley, = 1 step.
   // A lone step (a shake) is held back and only counted once a second one follows within MAX_GAP.
   // k = step length knob: length = k * (peak - valley)^0.25 metres. setK() changes it (per-user learning).
-  function stepDetector(k) {
-    const MIN_GAP = 0.28, MAX_GAP = 1.6, MIN_PEAK = 0.9, MIN_LEN = 0.35, MAX_LEN = 0.95;
+  // knobs: optional overrides of the constants below (experiments/denoise tunes them), the app passes none.
+  function stepDetector(k, knobs = {}) {
+    const { MIN_GAP = 0.28, MAX_GAP = 1.6, MIN_PEAK = 0.9, MIN_LEN = 0.35, MAX_LEN = 0.95 } = knobs;
     let lastT = 0, smooth = NaN, base = NaN, phase = 0, peak = 0, valley = 0;
     let typicalPeak = 2, lastStep = 0, held = null, walking = false;
 
@@ -91,8 +92,9 @@ const PDR = (() => {
   //     (the compass turned, the gyro did not) and is dropped. If it keeps disagreeing for RELOCK samples,
   //     the gyro is the one that drifted: warm up again from the compass.
   // update() is called at ~4 Hz. planNorth = compass reading when facing the TOP of the plan (measured on site).
-  function headingFusion(planNorth) {
-    const WARMUP = 8, COMPASS_GAIN = 0.02, GATE_DEG = 25, RELOCK = 120, ROUTE_GAIN = 0.1; // RELOCK: 30 s at 4 Hz; phone gyros drift only a few degrees per minute
+  // knobs: optional overrides of the constants below (experiments/denoise tunes them), the app passes none.
+  function headingFusion(planNorth, knobs = {}) {
+    const { WARMUP = 8, COMPASS_GAIN = 0.02, GATE_DEG = 25, RELOCK = 120, ROUTE_GAIN = 0.1 } = knobs; // RELOCK: 30 s at 4 Hz; phone gyros drift only a few degrees per minute
     let offset = null, n = 0, disagree = 0, dropped = 0;
     return {
       update(compass, yaw) {

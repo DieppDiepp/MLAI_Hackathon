@@ -14,6 +14,7 @@ Thư mục này lưu bối cảnh cho người và agent đọc trước khi là
 | `03_features/navigation/spec.md` | Tính năng dẫn đường: ghim vị trí, tìm đường nhiều tầng, chuỗi bước |
 | `04_pipeline/` | Ý tưởng pipeline sinh bản đồ, sơ đồ Generator, Verifier, Refiner |
 | `04_pipeline/io_spec.md` | Input, output, schema JSON, các bước pipeline (bản đề xuất) |
+| `05_research/giam_nhieu_dinh_vi.md` | Tra cứu phương pháp giảm nhiễu định vị (Kalman, lọc hạt, HMM, mạng nơ-ron quán tính, RL) kèm số liệu đã công bố và kế hoạch thử nghiệm E0 đến E7 |
 | `07_field_survey/` | Checklist khảo sát, kết quả thử phyphox và ghi âm |
 | `07_field_survey/huong_dan_do_di_chuyen.md` | Hướng dẫn đi đo phyphox ở Hoàn Mỹ: lộ trình từng tầng, đo bước, đo tỉ lệ mét |
 

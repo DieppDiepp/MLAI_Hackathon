@@ -10,9 +10,18 @@ dependencies = [
     "pandas>=3.0.6",
     "pillow-heif>=1.8.0",
     "scipy>=1.18.1",
+    "vqf>=2.1.2",
+]
+
+[project.optional-dependencies]
+ronin = [
+    "torch>=2.14.1",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
