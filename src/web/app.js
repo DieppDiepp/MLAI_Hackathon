@@ -644,6 +644,9 @@ function navHtml() {
     ${offRoute() ? `<div class="help-row"><span class="ms">alt_route</span><div>${esc(T(
       'Bạn đang đi khác tuyến, đang tìm đường mới từ chỗ bạn. Chạm vào chỗ bạn đứng trên bản đồ nếu chấm bị lệch.',
       'You left the route; finding a new one from where you are. Tap where you stand on the map if the dot is off.'))}</div></div>` : ''}
+    ${S.pdr && S.pdr.state().backward ? `<div class="help-row"><span class="ms">u_turn_left</span><div>${esc(T(
+      'Bạn đang đi ngược chiều. Quay lại theo đường màu xanh để tới nơi.',
+      'You are walking the wrong way. Turn around and follow the blue line.'))}</div></div>` : ''}
     <div class="hint" id="pdr-line">${esc(pdrText())}</div>
     <div class="hint">${esc(T('Từ', 'From'))} <b>${esc(placeName(S.from))}</b> <a href="#" data-action="search" data-arg="from">${esc(T('Đổi', 'Change'))}</a>
       · ${esc(T('Đến', 'To'))} <b>${esc(placeName(S.to))}</b> <a href="#" data-action="search" data-arg="to">${esc(T('Đổi', 'Change'))}</a></div>
@@ -799,7 +802,7 @@ function rerouteFrom(t) { S.from = t; S.live = true; offRouteMeters = 0; updateR
 function onStep(len) {
   S.walked.n++; S.walked.m += len; lastStepAt = Date.now();
   if (S.nav && S.pdr) {
-    const wasOff = S.pdr.state().offRoute;
+    const was = S.pdr.state();
     const leg = S.pdr.onWalked(len, S.heading);
     // a corner closed a leg of known length: learn this user's step length from it
     if (leg && !ronin.on && learner.onLeg(leg.realM, leg.countedM)) { // RoNIN steps are not this user's steps
@@ -811,9 +814,9 @@ function onStep(len) {
       if (ronin.on) ronin.route += PDR.wrap(line - S.heading) * POS.pdr.fusion.ROUTE_GAIN;
       else fusion.alignTo(line, sensor.yaw);
     }
-    const off = S.pdr.state().offRoute;
+    const now = S.pdr.state(), off = now.offRoute;
     if (off) offRouteMeters += len;
-    if (off !== wasOff) renderPanel(); else liveSync(); // renderPanel syncs too
+    if (off !== was.offRoute || now.backward !== was.backward) renderPanel(); else liveSync(); // renderPanel syncs too
     queueOverlay();
   }
   showPdrText();
