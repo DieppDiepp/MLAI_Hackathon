@@ -147,12 +147,14 @@ Ngoại lệ được commit: `artifacts/figures/`, hình tổng kết lượt t
 
 Tái lập: checkout đúng commit trong `config.json`, chạy lại với cùng tham số. Lọc hạt, chỉnh tham số, RL, bootstrap đều có `seed` cố định.
 
-## RoNIN (E6) cần cài thêm
+## RoNIN (E6)
+
+Mọi thứ nằm trong `ronin/`, không đọc file nào ngoài repo.
 
 1. `torch` nằm trong nhóm tùy chọn `ronin` của `pyproject.toml`: chạy bằng `uv run --extra ronin ...`.
-2. Code RoNIN: đã clone ở `C:/workspace/ronin`, cạnh repo này (giấy phép GPL-3.0, không chép code vào đây). Script tự tìm thư mục `ronin` cạnh repo. Để ở chỗ khác thì đặt biến môi trường `RONIN_DIR`.
-3. Checkpoint pretrained: chỉ cần file model, không cần bộ dữ liệu. Tải từ https://doi.org/10.20383/102.0543 (FRDR, qua Globus hoặc "Download as Zip"; ngày 2026-10-04 trang báo đang sao lưu). Giải nén vào `C:/workspace/ronin/pretrained/`. Script tự tìm file `.pt` có chữ "resnet" trong đường dẫn ở đó. Có nhiều file khớp thì chỉ rõ bằng `--weights <file .pt>`.
-4. Chạy: `uv run --extra ronin python -m experiments.denoise.ronin.run --split test`, hoặc `run_all --ronin true`. Đã thử với checkpoint ngẫu nhiên cùng kiến trúc: nạp được, chạy hết chuỗi.
+2. Code kiến trúc mạng: `ronin/vendor/model_resnet1d.py`, chép nguyên văn từ https://github.com/Sachini/ronin (commit `805b7f0`). Giấy phép GPL-3.0, bản đầy đủ ở `ronin/vendor/LICENSE`.
+3. Checkpoint pretrained: `ronin/pretrained/checkpoint_gsn_latest.pt` (55,7 MB, SHA256 bắt đầu bằng `5ae5c9e5`), lấy từ https://doi.org/10.20383/102.0543. Giấy phép SFU ở `ronin/pretrained/LICENSE.txt`: chỉ dùng cho nghiên cứu, giáo dục phi thương mại, không đưa vào sản phẩm thương mại. Dùng file khác thì chỉ rõ bằng `--weights <file .pt>`.
+4. Chạy: `uv run --extra ronin python -m experiments.denoise.ronin.run --split test`, hoặc `run_all --ronin true`.
 
 ## Giới hạn đã biết
 

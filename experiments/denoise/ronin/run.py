@@ -1,13 +1,12 @@
 """E6: RoNIN ResNet (Herath et al., ICRA 2020, paper C6), pretrained, offline.
 
-uv run --extra ronin python -m experiments.denoise.ronin.run --split tune     # checkpoint found in <RONIN_DIR>/pretrained
+uv run --extra ronin python -m experiments.denoise.ronin.run --split tune
 
-Setup, once:
-1. git clone https://github.com/Sachini/ronin somewhere OUTSIDE this repo (GPL-3.0: do not copy its code here),
-   set env RONIN_DIR to that folder. Without RONIN_DIR, a 'ronin' folder next to this repo is used
-   (C:/workspace/ronin here). Only source/model_resnet1d.py is imported (needs torch only).
-2. Download the pretrained models (not the dataset) from https://doi.org/10.20383/102.0543 and unpack them into
-   <RONIN_DIR>/pretrained/. The ResNet checkpoint is found there; --weights <path> overrides.
+Everything is inside this folder, nothing is read outside the repo:
+- vendor/model_resnet1d.py: the network definition, copied verbatim from https://github.com/Sachini/ronin
+  (commit 805b7f0, GPL-3.0, license in vendor/LICENSE). Needs torch only.
+- pretrained/checkpoint_gsn_latest.pt: the authors' RoNIN ResNet checkpoint from https://doi.org/10.20383/102.0543
+  (SFU license in pretrained/LICENSE.txt: non-commercial research only). --weights <path> overrides it.
 
 Pipeline, matched to RoNIN's source (data_glob_speed.py GlobSpeedSequence, data_utils.select_orientation_source):
 - orientation WITHOUT magnetometer, like RoNIN's Android game rotation vector: VQF 6D (gyro + accelerometer);
@@ -23,7 +22,6 @@ Not reproduced: RoNIN's per-device accelerometer scale/bias calibration (not ava
 Notes: each prediction uses the next window_s seconds (training convention), so it lags ~1 s in realtime;
 step-count error is not scored (pseudo steps); RoNIN was trained on 200 Hz phones, phyphox gives ~100 Hz.
 """
-import os
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -31,11 +29,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..common.data import ROOT, resample, web_inputs
+from ..common.data import resample, web_inputs
 from ..common.run import main, replay, timed
 
 NAME = "ronin"
-RONIN_DIR = os.environ.get("RONIN_DIR") or str(ROOT.parent / "ronin")
+WEIGHTS = Path(__file__).parent / "pretrained" / "checkpoint_gsn_latest.pt"
 DEFAULTS = {"weights": "", "window": 200, "stride": 10, "chunk_s": 0.5, "still_s": 8.0, "warmup_s": 2.0}
 
 
@@ -78,19 +76,11 @@ def frame_yaw(t, q, web, warmup_s):
 @lru_cache
 def load_model(weights: str, window: int):
     """-> predict((B, 6, window) array) -> (B, 2) m/s. Loaded once per process."""
-    if not os.path.isfile(os.path.join(RONIN_DIR, "source", "model_resnet1d.py")):
-        raise SystemExit(f"RoNIN code not found in {RONIN_DIR}: clone it there or set env RONIN_DIR (top of ronin/run.py).")
-    if not weights:  # default: the one ResNet checkpoint under <RONIN_DIR>/pretrained
-        found = [str(p) for p in Path(RONIN_DIR, "pretrained").rglob("*.pt") if "resnet" in str(p).lower()]
-        if len(found) != 1:
-            raise SystemExit(f"Need exactly one ResNet .pt under {RONIN_DIR}/pretrained, found {found}. "
-                             "Pass --weights <path> to pick one.")
-        weights = found[0]
-    if not os.path.isfile(weights):
+    weights = Path(weights or WEIGHTS)
+    if not weights.is_file():
         raise SystemExit(f"RoNIN checkpoint not found: '{weights}'. Pass --weights <path to the ResNet .pt>.")
     import torch
-    sys.path.insert(0, os.path.join(RONIN_DIR, "source"))
-    from model_resnet1d import BasicBlock1D, FCOutputModule, ResNet1D  # RoNIN resnet18, as in ronin_resnet.get_model
+    from .vendor.model_resnet1d import BasicBlock1D, FCOutputModule, ResNet1D  # RoNIN resnet18, as in ronin_resnet.get_model
     net = ResNet1D(6, 2, BasicBlock1D, [2, 2, 2, 2], base_plane=64, output_block=FCOutputModule, kernel_size=3,
                    fc_dim=512, in_dim=window // 32 + 1, dropout=0.5, trans_planes=128)
     net.load_state_dict(torch.load(weights, map_location="cpu")["model_state_dict"])
