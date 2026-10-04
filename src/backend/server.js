@@ -5,6 +5,7 @@ const fs = require('fs');
 const express = require('express');
 const { createRouter } = require('./routing');
 const { attachLive } = require('./live');
+const { attachRonin } = require('./ronin');
 const { pxPerM, polylineMeters } = require('./scale');
 const { createRooms } = require('./rooms');
 
@@ -108,5 +109,6 @@ app.put('/api/rooms/:floor/:id/name', express.json({ limit: '4kb' }), (req, res)
   sendRoom(res, rooms.rename(req.params.floor, Number(req.params.id), req.body)));
 app.delete('/api/rooms/:floor/:id/name', (req, res) => sendRoom(res, rooms.reset(req.params.floor, Number(req.params.id))));
 
-const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live`));
+const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live, /ronin`));
 attachLive(server);
+attachRonin(server);
