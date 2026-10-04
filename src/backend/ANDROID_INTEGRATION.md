@@ -370,6 +370,7 @@ Hằng số lấy từ `positioning` (mục 5), gọi tắt là `P`: `P.ronin`, 
 3. **Hướng trên sơ đồ:** `raw = (deg(atan2(v[0], v[1])) + offset - P.plan_north_deg + 360) % 360`, rồi `heading = (raw + routeOffset + 360) % 360`. `routeOffset` bắt đầu bằng 0.
 4. **Một bước:** dài `speed * P.ronin.chunk_s` mét, theo `heading`. Đưa vào đúng phần bám tuyến của Baseline (mục 7 bước 5, 6). **Không** dùng bước này để học chiều dài bước (mục 7 bước 7).
 5. **Kéo hướng về tuyến:** sau mỗi bước, nếu đoạn tuyến hiện tại có hướng `line` và `abs(wrap(heading - line)) < P.pdr.fusion.ROUTE_GATE_DEG` thì `routeOffset += wrap(line - heading) * P.pdr.fusion.ROUTE_GAIN`.
+6. **Hình nón hướng quanh chấm xanh:** không dùng `heading` (RoNIN chỉ cho hướng khi đang đi, đứng yên thì không đổi). Vẽ theo hướng máy đang chỉ: `facing = (azimuth(alpha, beta, gamma) + offset - P.plan_north_deg + routeOffset + 360) % 360`, cập nhật 4 lần mỗi giây, nên người dùng đứng xoay người thì hình nón xoay theo. Trước khi có `offset` thì vẽ theo hướng Baseline (mục 7).
 
 `wrap(d)` đưa góc về khoảng (-180, 180]. Hàm `azimuth` giống `PDR.azimuth` của web, cùng cách chọn trục với la bàn:
 

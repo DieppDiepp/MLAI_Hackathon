@@ -7,6 +7,8 @@
 //   steps.csv (t,len in metres): replaces the step detector.
 // patch.js exports parts of PDR to swap in (e.g. { stepLearner }); it reads its knobs from env PATCH_PARAMS.
 // env KNOBS = {"fusion": {...}, "step": {...}}: constant overrides for headingFusion / stepDetector (E7).
+//   KNOBS.free = true: no route help at all (RoNIN paper setup): no tracker snapping, no route pull; the dot is
+//   plain dead reckoning from the route start. Only for the RoNIN ablation (ronin/ablation.py).
 // Writes track.csv (one row per step), fused.csv (heading in use, 4 Hz), timing.json (loop time, cost metric).
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -40,9 +42,16 @@ let heading = null, yaw = null, nextFuse = inputs[0].t, hi = 0, si = 0;
 // route pull for an override heading, mirrors headingFusion.alignTo (ROUTE_GAIN, applied under the same 20° gate)
 const ROUTE_GAIN = (knobs.fusion && knobs.fusion.ROUTE_GAIN) ?? 0.1;
 let routeOffset = 0;
+const FREE = !!knobs.free;
+let freePos = route.pts_m[0].slice();
 const out = ['t,x,y,heading,step_len,k,off_route'], fused = ['t,heading'];
 
 function onStep(t, len) {
+  if (FREE) { // plan directions: 0 = up (-y), 90 = right (+x); route metres = plan px
+    if (heading != null) { const r = heading * Math.PI / 180; freePos = [freePos[0] + len * Math.sin(r), freePos[1] - len * Math.cos(r)]; }
+    out.push([t, freePos[0], freePos[1], heading ?? '', len, learner.k, 0].join(','));
+    return;
+  }
   const leg = tracker.onWalked(len, heading);
   if (leg && learner.onLeg(leg.realM, leg.countedM)) detector.setK(learner.k);
   const line = tracker.lineHeading();
