@@ -143,6 +143,8 @@ artifacts/compare/...        comparison.csv, comparison.md
 artifacts/check/<lượt>.png
 ```
 
+Ngoại lệ được commit: `artifacts/figures/`, hình tổng kết lượt thử nghiệm 2026-10-04 (quãng mỗi đoạn, sai hướng, sai quãng, chi phí, quãng theo thời gian, góc nghiêng từ trường). Vẽ từ lần chạy `cefb1db`.
+
 Tái lập: checkout đúng commit trong `config.json`, chạy lại với cùng tham số. Lọc hạt, chỉnh tham số, RL, bootstrap đều có `seed` cố định.
 
 ## RoNIN (E6) cần cài thêm

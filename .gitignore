@@ -38,5 +38,6 @@ node_modules/
 src/backend/data/overrides.json
 src/backend/data/overrides.json.tmp
 
-# Kết quả thí nghiệm giảm nhiễu, chạy lại được từ config.json
-experiments/denoise/artifacts/
+# Kết quả thí nghiệm giảm nhiễu, chạy lại được từ config.json. Chỉ commit hình trong figures/
+experiments/denoise/artifacts/*
+!experiments/denoise/artifacts/figures/

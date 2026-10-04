@@ -209,6 +209,7 @@ Mỗi biến thể: chỉnh tham số trên `tune` bằng dò lưới, **cùng s
 - E0 dư quãng vì chiều dài bước mặc định 0,68 m với người cao 1,60 m đi khoảng 0,83 m/s (bước thật khoảng 0,47 m), và tuyến không có góc rẽ trước điểm quay đầu nên `stepLearner` chưa kịp học. Lượt đi chậm đếm gạch (16-18-31) cho cùng kết luận mạnh hơn: E0 dư 139%, RoNIN 18%.
 - Các phương pháp chỉ thay phần hướng (E1, E4, E5) không giúp gì ở đây, vì la bàn đủ tốt (sai khoảng 8°) và lỗi chính nằm ở quãng.
 - 4 lượt, 1 người, 1 hành lang: là bằng chứng ban đầu, chưa phải kết quả có khoảng tin cậy. Số trong bảng chạy lại trên code đã commit `cefb1db` (không `-dirty`), ra đúng như trên. Bảng đầy đủ: `experiments/denoise/artifacts/compare/20261004-170512_test/` (không commit, chạy lại bằng `run_all --split test --ronin true`).
+- Hình minh họa: `experiments/denoise/artifacts/figures/` (fig1 quãng mỗi đoạn, fig2 sai hướng, fig3 sai quãng, fig4 chi phí, fig5 quãng theo thời gian, fig6 góc nghiêng từ trường của lượt đầu so với lượt khép vòng).
 - Lỗi đã sửa trong lần này: EKF trước đặt hướng ban đầu từ một mẫu la bàn đầu tiên (mẫu hỏng, lệch 180°), nay lấy trung bình 2 giây đầu như các hướng khác.
 
 ## Nguồn
