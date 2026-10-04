@@ -75,7 +75,11 @@ function onDoctor(ws) {
 }
 
 function attachLive(server) {
-  const wss = new WebSocketServer({ server, path: '/live', maxPayload: 4096 });
+  // noServer + own path check, so other WebSocket paths (ronin.js) can share the http server
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  server.on('upgrade', (req, socket, head) => {
+    if (new URL(req.url, 'http://x').pathname === '/live') wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+  });
   wss.on('connection', (ws, req) => {
     const q = new URL(req.url, 'http://x').searchParams;
     const id = (q.get('id') || '').slice(0, 64);

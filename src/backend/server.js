@@ -5,8 +5,10 @@ const fs = require('fs');
 const express = require('express');
 const { createRouter } = require('./routing');
 const { attachLive } = require('./live');
+const { attachRonin } = require('./ronin');
 const { pxPerM, polylineMeters } = require('./scale');
 const { createRooms } = require('./rooms');
+const positioning = require('./positioning');
 
 const PORT = process.env.PORT || 3000;
 
@@ -45,10 +47,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// All floors with their full map data. The client draws from this.
+// All floors with their full map data, and the positioning constants (positioning.js). The client draws from this.
 app.get('/api/floors', (req, res) => {
   res.json({
     hospital: HOSPITAL,
+    positioning,
     floors: FLOORS.map(({ id, level, short, name, name_en, data }) => ({ id, level, short, name, name_en, data }))
   });
 });
@@ -108,5 +111,6 @@ app.put('/api/rooms/:floor/:id/name', express.json({ limit: '4kb' }), (req, res)
   sendRoom(res, rooms.rename(req.params.floor, Number(req.params.id), req.body)));
 app.delete('/api/rooms/:floor/:id/name', (req, res) => sendRoom(res, rooms.reset(req.params.floor, Number(req.params.id))));
 
-const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live`));
+const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live, /ronin`));
 attachLive(server);
+attachRonin(server);

@@ -155,6 +155,7 @@ Mọi thứ nằm trong `ronin/`, không đọc file nào ngoài repo.
 2. Code kiến trúc mạng: `ronin/vendor/model_resnet1d.py`, chép nguyên văn từ https://github.com/Sachini/ronin (commit `805b7f0`). Giấy phép GPL-3.0, bản đầy đủ ở `ronin/vendor/LICENSE`.
 3. Checkpoint pretrained: `ronin/pretrained/checkpoint_gsn_latest.pt` (55,7 MB, SHA256 bắt đầu bằng `5ae5c9e5`), lấy từ https://doi.org/10.20383/102.0543. Giấy phép SFU ở `ronin/pretrained/LICENSE.txt`: chỉ dùng cho nghiên cứu, giáo dục phi thương mại, không đưa vào sản phẩm thương mại. Dùng file khác thì chỉ rõ bằng `--weights <file .pt>`.
 4. Chạy: `uv run --extra ronin python -m experiments.denoise.ronin.run --split test`, hoặc `run_all --ronin true`.
+5. Bản cho backend: `uv run --extra ronin python -m experiments.denoise.ronin.export_onnx` xuất `src/backend/models/ronin_resnet.onnx` và kiểm tra khớp với torch (lệch tối đa 7,6e-7). Backend chạy nó ở chế độ định vị RoNIN (`src/backend/ronin.js`).
 
 ## Giới hạn đã biết
 

@@ -11,13 +11,8 @@ const PAD = 18;             // floor plate margin around the drawing
 const ISO = { tilt: 56, spin: -32 };
 const DEFAULT_FROM = { floor: 'tang-2', id: 40 };   // "Quầy đăng ký khám" (registration desk)
 const DEFAULT_TO = { floor: 'tang-3', id: 1 };   // "Phòng cách ly" (isolation room, top left)
-// Indoor positioning (pdr.js). Two knobs to measure on site with the "📡" line of the directions panel:
-const PLAN_NORTH_DEG = 300; // KNOB: compass reading when facing the TOP of the plan (as drawn on a desktop screen). Measured at Hoan My Thu Duc, 2026-10-03
-const STEP_K = 0.45;        // KNOB: starting step length = STEP_K * (acceleration swing)^0.25 metres; each
-                            // phone then learns its user's own value at every corner (PDR.stepLearner)
 // Heading-up camera during directions, like Google Maps: the route ahead points up the screen.
 const FOLLOW = { tilt: 40, zoom: 2.4, dotY: 0.7, ms: 300 }; // tilt (deg), zoom x fit, dot height (0 top, 1 bottom), smoothing time
-const REROUTE_EVERY_M = 10, REROUTE_PAUSE_MS = 2000, REROUTE_MIN_GAP_MS = 5000; // off-route: when to ask a new route
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -115,6 +110,7 @@ async function loadFloors() {
   try {
     const res = await api(API_BASE + '/api/floors');
     S.hospital = res.hospital;
+    initPositioning(res.positioning);
     S.floors = res.floors.sort((a, b) => a.level - b.level);
     const first = S.floors.find(f => f.data);
     if (first) { PW = first.data.width; PH = first.data.height; }
@@ -725,10 +721,19 @@ function liveConnect() {
 // ---------------------------------------------------------------- indoor position (phone sensors, math in pdr.js)
 // No GPS. Steps from the accelerometer, heading from gyro + compass. The blue dot moves only during directions;
 // floors change only with the step buttons (no barometer on the web).
-const sensor = { compass: null, yaw: null, raw: null, asked: false };
-// The step length factor this phone learned last time (per user, kept in the browser).
-const savedK = (() => { try { const k = Number(localStorage.stepK); return k > 0 ? k : STEP_K; } catch { return STEP_K; } })();
-const fusion = PDR.headingFusion(PLAN_NORTH_DEG), detector = PDR.stepDetector(savedK), learner = PDR.stepLearner(savedK);
+const sensor = { compass: null, yaw: null, raw: null, ori: null, asked: false };
+// RoNIN mode state, see the RoNIN section below
+const ronin = { on: (() => { try { return localStorage.posMode === 'ronin'; } catch { return false; } })(),
+  ws: null, batch: [], warm: [], offset: null, route: 0, raw: null };
+// Positioning constants come from the server (GET /api/floors -> positioning, src/backend/positioning.js), shared
+// with the Android app. Until they arrive the sensors are ignored.
+let POS = null, fusion = null, detector = null, learner = null;
+function initPositioning(p) {
+  POS = p;
+  // the step length factor this phone learned last time (per user, kept in the browser)
+  const savedK = (() => { try { const k = Number(localStorage.stepK); return k > 0 ? k : p.step_k; } catch { return p.step_k; } })();
+  fusion = PDR.headingFusion(p.plan_north_deg); detector = PDR.stepDetector(savedK); learner = PDR.stepLearner(savedK);
+}
 let drawnHeading = null, lastStepAt = 0, offRouteMeters = 0, lastReroute = 0, wakeLock = null, wakeLockAsked = false;
 
 // Where the blue dot is: tracked during directions, else the start of the route, else the starting place.
@@ -744,7 +749,7 @@ const offRoute = () => !!(S.nav && S.pdr && S.pdr.state().offRoute);
 // Corridor = inside the floor frame and outside every room.
 const walkable = (id, p) => insideFrame(id, p) && !floorOf(id).data.rooms.some(r => insidePolygon(r.polygon, p[0], p[1]));
 function pdrStart() { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; }
-const pdrText = () => `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`
+const pdrText = () => !POS ? '' : (ronin.on ? `RoNIN${ronin.ws?.readyState === 1 ? '' : ` (${T('mất kết nối', 'offline')})`} · ` : '') + `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`
   + (S.walked.n ? ` · ~${(S.walked.m / S.walked.n).toFixed(2)} m/${T('bước', 'step')}` : '')
   + ` · k ${learner.k.toFixed(2)}${learner.legs ? ` (${T('học', 'learned')} ${learner.legs})` : ''}`
   + (fusion.dropped ? ` · ${T('lọc nhiễu từ', 'magnetic noise dropped')} ${fusion.dropped}` : '');
@@ -771,12 +776,15 @@ function onStep(len) {
     const wasOff = S.pdr.state().offRoute;
     const leg = S.pdr.onWalked(len, S.heading);
     // a corner closed a leg of known length: learn this user's step length from it
-    if (leg && learner.onLeg(leg.realM, leg.countedM)) {
+    if (leg && !ronin.on && learner.onLeg(leg.realM, leg.countedM)) { // RoNIN steps are not this user's steps
       detector.setK(learner.k);
       try { localStorage.stepK = learner.k.toFixed(3); } catch { /* private mode: learn for this visit only */ }
     }
     const line = S.pdr.lineHeading();
-    if (line != null && S.heading != null && Math.abs(PDR.wrap(S.heading - line)) < 20) fusion.alignTo(line, sensor.yaw);
+    if (line != null && S.heading != null && Math.abs(PDR.wrap(S.heading - line)) < POS.pdr.fusion.ROUTE_GATE_DEG) {
+      if (ronin.on) ronin.route += PDR.wrap(line - S.heading) * POS.pdr.fusion.ROUTE_GAIN;
+      else fusion.alignTo(line, sensor.yaw);
+    }
     const off = S.pdr.state().offRoute;
     if (off) offRouteMeters += len;
     if (off !== wasOff) renderPanel(); else liveSync(); // renderPanel syncs too
@@ -787,7 +795,12 @@ function onStep(len) {
 
 window.addEventListener('devicemotion', e => {
   const a = e.accelerationIncludingGravity;
-  if (!a || a.x == null) return;
+  if (!a || a.x == null || !POS) return;
+  if (ronin.on) { // raw samples go to the server instead of the step detector
+    const r = e.rotationRate;
+    if (r && r.alpha != null && sensor.ori) ronin.batch.push([e.timeStamp / 1000, a.x, a.y, a.z, r.alpha, r.beta, r.gamma, ...sensor.ori]);
+    return;
+  }
   for (const len of detector.onSample(e.timeStamp / 1000, a.x, a.y, a.z)) onStep(len);
 });
 // Relative orientation (Chrome Android, iOS) -> continuous gyro yaw. A jump > 90° is the switch between
@@ -795,6 +808,7 @@ window.addEventListener('devicemotion', e => {
 window.addEventListener('deviceorientation', e => {
   if (e.webkitCompassHeading != null) sensor.compass = e.webkitCompassHeading; // iOS compass
   if (e.alpha == null) return;
+  sensor.ori = [e.alpha, e.beta, e.gamma];
   const raw = PDR.azimuth(e.alpha, e.beta, e.gamma);
   if (sensor.raw == null) sensor.yaw = raw;
   else { const d = PDR.wrap(raw - sensor.raw); if (Math.abs(d) <= 90) sensor.yaw += d; }
@@ -804,9 +818,63 @@ window.addEventListener('deviceorientationabsolute', e => { // Android Chrome co
   if (e.alpha != null) sensor.compass = PDR.azimuth(e.alpha, e.beta, e.gamma);
 });
 
+// ---------------------------------------------------------------- RoNIN mode (model on the server, src/backend/ronin.js)
+// Baseline = steps + gyro/compass fusion above. RoNIN = the server's RoNIN network turns raw motion into walking
+// velocity, one pseudo step per velocity (same as experiment E6 in experiments/denoise/ronin). Its frame is the
+// phone's relative orientation, without north: the compass over the first 2 s turns it, then only the route pulls
+// it (same gain and gate as fusion.alignTo). The map button switches modes, the choice stays in the browser.
+function roninReset() { Object.assign(ronin, { batch: [], warm: [], offset: null, route: 0, raw: null }); }
+function roninConnect() {
+  if (!ronin.on || ronin.ws) return;
+  const ws = ronin.ws = new WebSocket(`${window.WS_BASE}/ronin`);
+  ws.onmessage = e => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    const [x, y] = m.v || [], speed = Math.hypot(x, y);
+    if (!ronin.on || !POS || !(speed >= POS.ronin.min_speed_mps) || ronin.offset == null) return; // standing, or no north yet
+    ronin.raw = PDR.norm(Math.atan2(x, y) * 180 / Math.PI + ronin.offset - POS.plan_north_deg);
+    S.heading = PDR.norm(ronin.raw + ronin.route);
+    onStep(speed * POS.ronin.chunk_s);
+  };
+  ws.onopen = showPdrText;
+  ws.onclose = () => { ronin.ws = null; showPdrText(); if (ronin.on) setTimeout(roninConnect, 2000); };
+}
+// 4 Hz: send the samples, learn north. Returns the RoNIN heading (plan degrees) or null before the first one.
+function roninTick() {
+  if (ronin.ws?.readyState === 1 && ronin.batch.length) ronin.ws.send(JSON.stringify({ type: 'imu', s: ronin.batch }));
+  ronin.batch = [];
+  if (ronin.offset == null && sensor.compass != null && sensor.raw != null) {
+    ronin.warm.push(PDR.wrap(sensor.compass - sensor.raw) * Math.PI / 180);
+    if (ronin.warm.length >= POS.ronin.warmup_samples) { // circular mean
+      const sum = ronin.warm.reduce(([c, s], a) => [c + Math.cos(a), s + Math.sin(a)], [0, 0]);
+      ronin.offset = Math.atan2(sum[1], sum[0]) * 180 / Math.PI;
+    }
+  }
+  return ronin.raw == null ? null : PDR.norm(ronin.raw + ronin.route);
+}
+function renderMode() {
+  const b = $('mode-btn');
+  b.textContent = ronin.on ? 'RoNIN' : 'Baseline';
+  b.classList.toggle('resume', ronin.on);
+  b.setAttribute('aria-label', T('Đổi cách định vị', 'Switch positioning mode'));
+}
+function toggleMode() {
+  ronin.on = !ronin.on;
+  try { localStorage.posMode = ronin.on ? 'ronin' : 'baseline'; } catch { /* private mode */ }
+  roninReset();
+  askSensors();
+  if (ronin.on) roninConnect(); else if (ronin.ws) ronin.ws.close();
+  renderMode();
+  showPdrText();
+}
+renderMode();
+roninConnect();
+
 // 4 Hz: fuse the heading, keep the screen on during directions, reroute when off the route.
 setInterval(() => {
-  S.heading = fusion.update(sensor.compass, sensor.yaw);
+  if (!POS) return;
+  const fused = fusion.update(sensor.compass, sensor.yaw);
+  S.heading = ronin.on ? roninTick() ?? fused : fused;
   if ((S.heading == null) !== (drawnHeading == null) || (S.heading != null && Math.abs(PDR.wrap(S.heading - drawnHeading)) >= 2)) {
     drawnHeading = S.heading;
     queueOverlay();
@@ -820,8 +888,8 @@ setInterval(() => {
   }
   if (!S.nav && wakeLock) wakeLock.release();
   const now = Date.now();
-  if (offRoute() && !S.loading && offRouteMeters > 0 && now - lastReroute >= REROUTE_MIN_GAP_MS
-      && (offRouteMeters >= REROUTE_EVERY_M || now - lastStepAt >= REROUTE_PAUSE_MS)) {
+  if (offRoute() && !S.loading && offRouteMeters > 0 && now - lastReroute >= POS.reroute.min_gap_ms
+      && (offRouteMeters >= POS.reroute.every_m || now - lastStepAt >= POS.reroute.pause_ms)) {
     const st = S.pdr.state();
     lastReroute = now;
     rerouteFrom({ floor: st.floor, x: Math.round(st.pos[0]), y: Math.round(st.pos[1]) });
@@ -845,6 +913,7 @@ function reroute() {
 
 const actions = {
   view: v => { if (S.view !== v) go(v); },
+  mode: () => toggleMode(),
   recenter: () => {
     if (S.nav && S.view !== 'all') { S.follow = true; S.userMoved = false; renderChrome(); } // follow the dot again
     else go(S.view);

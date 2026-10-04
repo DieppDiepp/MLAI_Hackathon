@@ -5,22 +5,25 @@ Server dùng chung cho mọi client: web (`src/web/`) và app Android (repo khá
 ```bash
 npm install
 npm start      # http://localhost:3000, đổi cổng bằng biến PORT
-npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.js: đường đi từ điểm ghim
+npm test       # live.test.js: luồng bệnh nhân và bác sĩ. routing.test.js: đường đi từ điểm ghim. ronin.test.js: xoay khung, chia đoạn, chạy model thật
 ```
 
 | File | Nội dung |
 |---|---|
-| `server.js` | Server Express: 2 API bên dưới, bật CORS cho mọi nguồn, gắn WebSocket `/live` |
+| `server.js` | Server Express: 2 API bên dưới, bật CORS cho mọi nguồn, gắn WebSocket `/live` và `/ronin` |
 | `routing.js` | Thuật toán tìm đường A* trên lưới, đi khác tầng qua thang máy hoặc thang bộ |
 | `live.js` | Kênh realtime giữa bệnh nhân và bác sĩ. Trạng thái giữ trong bộ nhớ, mất khi khởi động lại |
 | `scale.js` | Tỉ lệ mét từng tầng, theo 2 trục (`pxPerM = [sx, sy]`): lấy `scale.px_per_m` của file tầng, không có thì lấy kích thước tòa nhà đo trên Google Maps (80 x 50 m). Dùng tính số mét của đường đi, gửi cho app trong `assumptions.pxPerM` |
 | `data/` | JSON bản đồ từng tầng (`tang-<số>.json`, tầng hầm là `tang-b<số>.json`; hiện có B1, 1 đến 5, 7, 8, không có tầng 6 vì là văn phòng nội bộ), đã ghép chung hệ tọa độ, lấy tầng 2 làm chuẩn. `server.js` tự nạp mọi file `tang-<số>.json` và `tang-b<số>.json` trong thư mục này, thêm tầng không cần sửa code. Tầng hầm B<số> có `level` âm (B1 là -1). Mỗi tầng có thêm khóa `short` ("B1", "4") là tên ngắn để hiện trên nút tầng. Nguồn: các lượt `claude -p` ở `generate_map_pipeline/runs/hoanmy_thuduc/tang-*_claude/`, có thêm khóa `you_are_here` (vị trí bảng "Bạn ở đây"). Ghép và chép bằng `generate_map_pipeline/tools/sync_backend.py`. Thứ tự phòng đổi theo từng lần chạy, nên kiểm tra lại các số phòng ghi cứng (`DEFAULT_FROM`, `DEFAULT_TO` trong `src/web/app.js`, test) |
+| `ronin.js` | Chế độ định vị RoNIN: nhận mẫu cảm biến thô qua WebSocket `/ronin`, chạy mạng RoNIN, trả vận tốc đi bộ. Xem mục dưới |
+| `models/ronin_resnet.onnx` | Mạng RoNIN ResNet (18,5 MB), xuất từ checkpoint của tác giả bằng `experiments/denoise/ronin/export_onnx.py`. Giấy phép SFU: chỉ nghiên cứu phi thương mại |
+| `positioning.js` | Hằng số định vị dùng chung cho web và app Android, trả trong `/api/floors`. Hằng số của bệnh viện (hướng bắc 300°) nằm ở đây. Hằng số thuật toán lấy từ `src/web/pdr.js`, nơi duy nhất ghi chúng |
 | `rooms.js` | Đổi tên phòng từ CRM, lưu ở `data/overrides.json` |
 | `ANDROID_INTEGRATION.md` | Hướng dẫn app Android (Kotlin) nối vào backend này, đưa cho agent bên repo app |
 
 ## HTTP API
 
-- `GET /api/floors`: tên bệnh viện, danh sách tầng kèm toàn bộ dữ liệu bản đồ.
+- `GET /api/floors`: tên bệnh viện, hằng số định vị (`positioning`), danh sách tầng kèm toàn bộ dữ liệu bản đồ. `positioning` lấy từ `positioning.js`: hướng bắc của sơ đồ, hệ số bước ban đầu, ngưỡng tìm đường lại, tham số chế độ RoNIN, và mọi hằng số thuật toán PDR (`pdr`, lấy nguyên `PDR.DEFAULTS` trong `src/web/pdr.js`). Web và app Android cùng đọc từ đây, đổi một chỗ là cả hai theo.
 - `GET /api/route?from=tang-2:40&to=tang-3:1&pref=any`: tìm đường. `from`, `to` là một phòng, dạng `<mã tầng>:<số thứ tự phòng>`, hoặc một điểm bất kỳ trên sơ đồ, dạng `<mã tầng>@<x>,<y>` (tọa độ pixel trên sơ đồ, ví dụ `tang-2@700,260`). Với điểm, đường đi bắt đầu hoặc kết thúc đúng tại điểm đó. `pref` là `any`, `elevator` hoặc `stair`.
 - `PUT /api/rooms/<mã tầng>/<số thứ tự phòng>/name`, body `{"name":"Phòng siêu âm","name_en":"Ultrasound"}`: đổi tên phòng (dùng khi bệnh viện đổi tên hoặc đổi chức năng phòng). `name` bắt buộc, `name_en` bỏ trống thì phòng không có tên tiếng Anh. Mỗi tên tối đa 120 ký tự. Trả về `{"room": ...}` là phòng sau khi sửa. Lỗi: 400 `name-required`, 404 `not-found`. Không cần đăng nhập (bản demo, xem D39).
 - `DELETE /api/rooms/<mã tầng>/<số thứ tự phòng>/name`: trả phòng về tên gốc trong file tầng.
@@ -59,6 +62,26 @@ Server gửi:
 Client gửi: `{"type":"ack","id":str}` (bấm "Tôi đang tới") và `{"type":"done","id":str}` (bấm "Đã xử lý xong").
 
 Không có đăng nhập: ai biết địa chỉ đều nối được với vai bác sĩ. Chỉ dùng cho demo.
+
+## WebSocket `/ronin`
+
+Chế độ định vị thứ 2 của web (nút "Baseline / RoNIN" trên bản đồ). Baseline là cách cũ trong `src/web/pdr.js`: đếm bước, hướng từ gyro và la bàn. RoNIN (Herath và cộng sự, ICRA 2020) là mạng nơ-ron đoán vận tốc đi bộ từ gyro và gia tốc. Thí nghiệm E6 trong `experiments/denoise/` đo được: sai hướng 1,2° so với 7,9°, sai quãng 14% so với 55%.
+
+Client gửi khoảng 4 lần mỗi giây: `{"type":"imu","s":[[t, ax, ay, az, ra, rb, rg, alpha, beta, gamma], ...]}`.
+
+- `t`: giây, `e.timeStamp / 1000` của `devicemotion`.
+- `ax ay az`: `accelerationIncludingGravity` (m/s²). Dấu ngược trên iOS thì server tự lật.
+- `ra rb rg`: `rotationRate.alpha/beta/gamma` (độ/giây).
+- `alpha beta gamma`: góc `deviceorientation` (độ, hướng tương đối).
+- Tối đa 400 mẫu mỗi tin. Mẫu sai dạng bị bỏ.
+
+Server trả mỗi 0,5 s: `{"type":"v","t":giây,"v":[x,y]}`, vận tốc (m/s) trong khung tương đối của `deviceorientation`. Client tự xoay khung về hướng bắc bằng la bàn 2 s đầu. Mỗi tin có tốc độ từ 0,2 m/s trở lên thành 1 bước giả dài `tốc độ x 0,5 s`.
+
+- Cách tính giống E6 (`experiments/denoise/ronin/run.py`): xoay gyro và gia tốc về khung thẳng đứng, nội suy 200 Hz, cửa sổ 200 mẫu, mỗi 10 mẫu một cửa sổ, lấy trung bình mỗi 0,5 s. Đã so trên 1 lượt đi thật: lệch trung vị 0,013 m/s so với bản Python, qua đường đi của web ra đúng 211 bước, 108,26 m như Python.
+- Trễ khoảng 1,5 s: mỗi cửa sổ nhìn trước 1 s dữ liệu.
+- Ngắt quá 0,5 s (ẩn trang) thì server bắt đầu lại luồng.
+- Chưa thử trên điện thoại thật. Trình duyệt thường cho 60 Hz, model học ở 200 Hz, thí nghiệm dùng phyphox 100 Hz.
+- Không bỏ sai lệch gyro như E6 (E6 lấy từ lúc đứng yên đầu lượt). Gyro điện thoại đã được hệ điều hành hiệu chỉnh.
 
 ## Deploy lên VPS (CD)
 
