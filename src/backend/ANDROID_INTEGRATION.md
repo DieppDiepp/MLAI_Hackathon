@@ -7,16 +7,17 @@ Tài liệu này dành cho agent làm app Android. Mọi thứ cần biết đ�
 - App Kotlin hiện đã có: tìm đường, và cập nhật vị trí người dùng khi người dùng đi, bằng cảm biến điện thoại (đếm bước, la bàn).
 - App chưa nối với backend. Việc cần làm: nối app vào backend dùng chung.
 - Backend đang chạy tại **https://45-128-222-24.sslip.io**. Bản web của dự án cũng dùng backend này.
-- Backend có 3 thứ:
-  1. `GET /api/floors`: dữ liệu bản đồ mọi tầng.
+- Backend có 4 thứ:
+  1. `GET /api/floors`: dữ liệu bản đồ mọi tầng, kèm hằng số định vị dùng chung (`positioning`).
   2. `GET /api/route`: tìm đường, kể cả khác tầng.
   3. WebSocket `/live`: gửi vị trí, hướng đi và trạng thái chỉ đường của người dùng lên trang CRM của bác sĩ. Kèm nút "Tôi bị lạc".
+  4. WebSocket `/ronin`: chế độ định vị RoNIN. App gửi cảm biến thô, server chạy mạng RoNIN, trả vận tốc đi bộ (mục 7b).
 - Không có đăng nhập, không cần token.
 - Không sửa được backend từ phía app. Cần đổi API thì báo lại cho team backend.
 
 ## 2. Tính năng: app phải có đủ như web
 
-**Quy tắc: web và app có cùng bộ tính năng.** Mọi tính năng web đang có, app phải có, hành vi giống nhau. Định vị bằng cảm biến (mục 7) nay cả hai bên đều có, cùng thuật toán và hằng số (bản web: `src/web/pdr.js`). Ngoại lệ duy nhất: app có gợi ý đổi tầng bằng khí áp kế, web không có vì trình duyệt không đọc được khí áp kế. Sau này team thêm tính năng cho bên nào thì phải thêm cho bên kia.
+**Quy tắc: web và app có cùng bộ tính năng.** Mọi tính năng web đang có, app phải có, hành vi giống nhau. Định vị bằng cảm biến cả hai bên đều có, 2 chế độ như nhau: Baseline (mục 7) và RoNIN (mục 7b), cùng thuật toán và cùng hằng số lấy từ server (bản web: `src/web/pdr.js`). Ngoại lệ duy nhất: app có gợi ý đổi tầng bằng khí áp kế, web không có vì trình duyệt không đọc được khí áp kế. Sau này team thêm tính năng cho bên nào thì phải thêm cho bên kia.
 
 Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem và bấm thử từng tính năng dưới đây. Dùng bảng này làm checklist, làm xong tick từng dòng.
 
@@ -62,6 +63,15 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 | N4 | Đổi điểm khi đang dẫn đường | Có link "Đổi" cạnh điểm đi, điểm đến. Đổi xong thì tìm đường lại và tự vào lại chế độ dẫn đường |
 
 App thêm: vị trí người dùng tự di chuyển trên bản đồ theo cảm biến (mục 7). Tới mốc thì có thể tự sang bước tiếp, nhưng vẫn giữ nút bấm tay.
+
+### Định vị
+
+| # | Tính năng | Hành vi trên web |
+|---|---|---|
+| P1 | Chế độ Baseline | Đếm bước, hướng từ gyro và la bàn, bám tuyến (mục 7). Mặc định |
+| P2 | Chế độ RoNIN | Cảm biến gửi lên `/ronin`, server trả vận tốc, mỗi vận tốc thành một bước (mục 7b) |
+| P3 | Nút đổi chế độ | Nút nổi trên bản đồ, ngay dưới nút căn giữa. Chữ "Baseline" hoặc "RoNIN". Đang ở RoNIN thì nút nền xanh, chữ trắng. Bấm là đổi chế độ và học lại hướng bắc của RoNIN từ đầu. Lựa chọn lưu lại (SharedPreferences), mở lại app vẫn giữ |
+| P4 | Mất kết nối RoNIN | Dòng trạng thái định vị ghi "RoNIN (mất kết nối)". Tự nối lại sau 2 giây. Không tự chuyển về Baseline |
 
 ### Hỗ trợ và realtime
 
@@ -254,7 +264,7 @@ Vị trí này phải gửi lên backend **realtime**. Khi bệnh nhân bấm "T
 | Backend | Không tính gì. Nhận `pos`, `heading` rồi chuyển cho trang CRM. Chỉ giữ giá trị mới nhất, không lưu lịch sử |
 | Trang CRM | Chấm bệnh nhân tại `pos` |
 
-PDR chạy hết trên điện thoại. Lý do: màn hình người dùng phản hồi ngay, mất mạng vẫn dẫn đường được, server không phải nhận dữ liệu cảm biến thô (hàng chục mẫu mỗi giây). **Không gửi dữ liệu cảm biến thô lên backend.** Ngoại lệ: chế độ RoNIN của web (nút "Baseline / RoNIN") gửi cảm biến thô qua WebSocket `/ronin` để server chạy mạng RoNIN. Giao thức ở `src/backend/README.md`, mục "WebSocket `/ronin`". App làm chế độ này hay không thì team quyết sau (quyết định D40).
+PDR chạy hết trên điện thoại. Lý do: màn hình người dùng phản hồi ngay, mất mạng vẫn dẫn đường được, server không phải nhận dữ liệu cảm biến thô (hàng chục mẫu mỗi giây). **Ở chế độ Baseline không gửi dữ liệu cảm biến thô lên backend.** Chế độ RoNIN thì có gửi, xem mục 7b.
 
 ### Cách tính trên app
 
@@ -280,6 +290,103 @@ App đã có phần đếm bước và hướng. Nối phần đó với bản �
 - Giả định người dùng cầm điện thoại trên tay, nhìn màn hình. Để trong túi thì hướng sai.
 - La bàn bị nhiễu gần thang máy, tủ kim loại. Bước 4 và bước 6 giảm ảnh hưởng, không xóa hết.
 - Cảm biến chỉ chạy khi app đang mở. Không theo dõi nền.
+
+## 7b. Chế độ RoNIN: WebSocket `/ronin`
+
+### Vì sao
+
+RoNIN (Herath và cộng sự, ICRA 2020) là mạng nơ-ron đoán vận tốc đi bộ từ gyro và gia tốc, không đếm bước. Team đã thử trên 4 lượt đi thật: sai hướng 1,2° so với 7,9° của Baseline, sai quãng 14% so với 55%. Model chạy trên server, cùng một bản cho web và app.
+
+**Không nhúng model vào app.** Giấy phép model (Simon Fraser University) chỉ cho dùng nghiên cứu phi thương mại và không cho chuyển cho người khác, nên không phát kèm APK được. Giữ một bản xử lý trên server thì web và app ra cùng kết quả. Chế độ này cần mạng.
+
+### Ai làm gì
+
+| Phía | Việc |
+|---|---|
+| App | Đọc cảm biến 200 Hz, gửi lên `/ronin`. Nhận vận tốc, đổi thành bước, đưa vào đúng phần bám tuyến của Baseline (mục 7 bước 1, 5, 6) |
+| Backend | Xoay cảm biến về khung thẳng đứng, chạy mạng RoNIN, mỗi 0,5 s trả một vận tốc |
+
+### Kết nối
+
+```
+wss://45-128-222-24.sslip.io/ronin
+```
+
+Nối khi chế độ RoNIN bật, đóng khi tắt. Mất kết nối thì tự nối lại sau 2 giây.
+
+### Cảm biến
+
+Đăng ký 3 cảm biến với chu kỳ 5000 µs (200 Hz, đúng tần số model đã học; web chỉ được khoảng 60 Hz):
+
+- `Sensor.TYPE_ACCELEROMETER`: gia tốc **có** trọng lực, m/s².
+- `Sensor.TYPE_GYROSCOPE`: rad/s.
+- `Sensor.TYPE_GAME_ROTATION_VECTOR`: hướng máy không dùng từ kế, đúng nguồn RoNIN dùng khi huấn luyện.
+
+Mỗi mẫu gia tốc tạo một dòng, ghép với giá trị gyro và hướng máy mới nhất.
+
+### App gửi `imu`
+
+Khoảng 4 lần mỗi giây, gom các mẫu từ lần gửi trước:
+
+```json
+{ "type": "imu", "s": [[t, ax, ay, az, ra, rb, rg, alpha, beta, gamma], ...] }
+```
+
+| Trường | Cách tính trên Android |
+|---|---|
+| `t` | `event.timestamp / 1e9` (giây, tăng dần). Mẫu có `t` không lớn hơn mẫu trước bị bỏ |
+| `ax ay az` | `values[0..2]` của gia tốc kế |
+| `ra rb rg` | Gyro đổi sang độ/giây theo thứ tự trục **z, x, y**: `deg(values[2])`, `deg(values[0])`, `deg(values[1])` (giống `rotationRate.alpha/beta/gamma` của trình duyệt) |
+| `alpha beta gamma` | Góc hướng máy kiểu trình duyệt, tính từ game rotation vector, công thức dưới |
+
+```kotlin
+// Game rotation vector -> W3C deviceorientation angles (degrees), R = Rz(alpha) Rx(beta) Ry(gamma).
+val R = FloatArray(9)
+SensorManager.getRotationMatrixFromVector(R, gameRotation.values)   // row-major, device -> world
+val alpha = Math.toDegrees(atan2(-R[1], R[4]).toDouble())
+val beta = Math.toDegrees(asin(R[7].coerceIn(-1f, 1f)).toDouble())
+val gamma = Math.toDegrees(atan2(-R[6], R[8]).toDouble())
+```
+
+- Tối đa 400 mẫu mỗi tin, tin tối đa 64 KB. Làm tròn số tới 4 chữ số thập phân cho nhẹ.
+- Ngừng gửi quá 0,5 s (app ra nền) thì server bắt đầu lại, chờ thêm khoảng 1,5 s mới có vận tốc.
+
+### Server gửi `v`
+
+```json
+{ "type": "v", "t": 12.5, "v": [0.31, 1.02] }
+```
+
+Vận tốc (m/s) trong khung của game rotation vector: `v[0]` theo trục x, `v[1]` theo trục y của khung đó. Khung này **không** có hướng bắc thật. Trễ khoảng 1,5 s so với lúc đi.
+
+### Cách tính trên app
+
+Hằng số lấy từ `positioning` (mục 5), gọi tắt là `P`: `P.ronin`, `P.plan_north_deg`, `P.pdr.fusion`.
+
+1. **Hướng bắc của khung (một lần, khi bật chế độ):** 4 lần mỗi giây, lấy `d = wrap(compassDeg - azimuth(alpha, beta, gamma))`. `compassDeg` là la bàn app đang có (mục 7). `azimuth` là hướng mép trên của máy trong khung game rotation vector, hàm ở dưới. Đủ `P.ronin.warmup_samples` giá trị thì `offset` là trung bình vòng của chúng: cộng `cos` và `sin` từng giá trị, rồi lấy `atan2`.
+2. **Mỗi tin `v`:** `speed = hypot(v[0], v[1])`. Nếu `speed < P.ronin.min_speed_mps` (đứng yên) hoặc chưa có `offset` thì bỏ qua.
+3. **Hướng trên sơ đồ:** `raw = (deg(atan2(v[0], v[1])) + offset - P.plan_north_deg + 360) % 360`, rồi `heading = (raw + routeOffset + 360) % 360`. `routeOffset` bắt đầu bằng 0.
+4. **Một bước:** dài `speed * P.ronin.chunk_s` mét, theo `heading`. Đưa vào đúng phần bám tuyến của Baseline (mục 7 bước 5, 6). **Không** dùng bước này để học chiều dài bước (mục 7 bước 7).
+5. **Kéo hướng về tuyến:** sau mỗi bước, nếu đoạn tuyến hiện tại có hướng `line` và `abs(wrap(heading - line)) < P.pdr.fusion.ROUTE_GATE_DEG` thì `routeOffset += wrap(line - heading) * P.pdr.fusion.ROUTE_GAIN`.
+
+`wrap(d)` đưa góc về khoảng (-180, 180]. Hàm `azimuth` giống `PDR.azimuth` của web, cùng cách chọn trục với la bàn:
+
+```kotlin
+// Heading (deg, clockwise from the frame's y axis) of the phone's top edge when flat, of its back when upright.
+fun azimuth(alphaDeg: Double, betaDeg: Double, gammaDeg: Double): Double {
+    val a = Math.toRadians(alphaDeg); val b = Math.toRadians(betaDeg); val g = Math.toRadians(gammaDeg)
+    val top = doubleArrayOf(-cos(b) * sin(a), cos(a) * cos(b))
+    val back = doubleArrayOf(-(cos(g) * sin(a) * sin(b) + cos(a) * sin(g)), -(sin(a) * sin(g) - cos(a) * cos(g) * sin(b)))
+    val v = if (top[0] * top[0] + top[1] * top[1] >= back[0] * back[0] + back[1] * back[1]) top else back
+    return (Math.toDegrees(atan2(v[0], v[1])) + 360) % 360
+}
+```
+
+### Giới hạn
+
+- Hướng bắc chỉ lấy từ la bàn lúc bật chế độ. La bàn lúc đó bị nhiễu thì hướng lệch, sau đó chỉ việc kéo về tuyến sửa dần.
+- Mạng chậm hoặc mất mạng thì chấm đứng yên.
+- Chưa thử trên Android thật. Số đo của team dùng phyphox 100 Hz.
 
 ## 8. Realtime với trang CRM: WebSocket `/live`
 
@@ -433,10 +540,11 @@ class LiveClient(
 
 1. Thêm `API_BASE`, `WS_BASE`, quyền INTERNET. Gọi `/api/floors`, vẽ bản đồ từ dữ liệu này.
 2. Thay tìm đường trong app bằng `/api/route`. Vẽ `segments`, chia bước như mục 6.
-3. Nối phần cảm biến đang có theo mục 7: điểm xuất phát lấy từ đường đi, bám đường, chốt ở mốc, đi lệch thì tìm đường lại.
-4. Thêm `LiveClient`, gửi `state` kèm `pos` và `heading` sau mỗi bước.
-5. Thêm nút "Tôi bị lạc" và hiện trạng thái `help`.
-6. Đi hết checklist mục 2. Dòng nào app chưa có thì làm cho đủ.
+3. Nối phần cảm biến đang có theo mục 7: điểm xuất phát lấy từ đường đi, bám đường, chốt ở mốc, đi lệch thì tìm đường lại. Mọi hằng số lấy từ `positioning`.
+4. Thêm chế độ RoNIN (mục 7b) và nút đổi chế độ (P3).
+5. Thêm `LiveClient`, gửi `state` kèm `pos` và `heading` sau mỗi bước.
+6. Thêm nút "Tôi bị lạc" và hiện trạng thái `help`.
+7. Đi hết checklist mục 2. Dòng nào app chưa có thì làm cho đủ.
 
 ## 10. Kiểm tra
 
@@ -448,9 +556,12 @@ class LiveClient(
 6. Đang có yêu cầu mở thì tắt mạng điện thoại, rồi bật lại. App phải tự nối lại, CRM vẫn giữ yêu cầu.
 7. Mở bản web https://45-128-222-24.sslip.io và app, chọn cùng điểm đi, điểm đến. Đường vẽ ra phải giống nhau.
 8. Đặt web và app cạnh nhau, đi lần lượt từng dòng ở mục 2. Mỗi dòng phải làm được trên cả hai, chữ hiện ra giống nhau.
+9. Bật chế độ RoNIN, cầm máy đứng yên 3 giây cho app học hướng bắc, rồi đi thẳng 20 bước. Chấm phải đi theo, trễ khoảng 1,5 s. Dừng lại thì chấm dừng.
 
 ## 11. Không làm
 
 - Không tự tính lại số mét, số phút. Dùng `meters`, `minutes`, `assumptions` từ server.
-- Không gửi dữ liệu cảm biến thô lên server.
+- Không gửi dữ liệu cảm biến thô lên server, trừ chế độ RoNIN (`/ronin`).
+- Không nhúng model RoNIN vào app (giấy phép, xem mục 7b).
+- Không ghi cứng hằng số định vị. Đọc từ `positioning` trong `/api/floors`.
 - Không viết cứng danh sách tầng, phòng. Luôn đọc từ `/api/floors`.
