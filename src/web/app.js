@@ -32,7 +32,8 @@ const S = {
   cam: null, fit: 1, anim: false, userMoved: false,
   iso: { ...ISO },
   pdr: null,                // PDR.tracker while directions run: moves the blue dot step by step
-  heading: null,            // fused heading in plan degrees (0 = up), null = unknown
+  heading: null,            // walking heading in plan degrees (0 = up), moves the dot; null = unknown
+  facing: null,             // where the phone points, drawn as the cone; = heading except in RoNIN mode
   walked: { n: 0, m: 0 }    // steps and metres since directions started (shown to calibrate the knobs)
 };
 let PW = 1795, PH = 734;    // plan size, read from the data
@@ -427,9 +428,9 @@ function renderOverlay() {
   const me = userPos(); // the one blue dot, with a heading cone when the heading is known
   if (me && visible(me.floor)) {
     const z = zf(me.floor), c = P(me.pos, z);
-    if (S.heading != null) {
+    if (S.facing != null) {
       // project a point 30 px ahead on the plan, so the cone follows the plan's rotation on screen (phone, 3D)
-      const hr = S.heading * Math.PI / 180, q = P([me.pos[0] + 30 * Math.sin(hr), me.pos[1] - 30 * Math.cos(hr)], z);
+      const hr = S.facing * Math.PI / 180, q = P([me.pos[0] + 30 * Math.sin(hr), me.pos[1] - 30 * Math.cos(hr)], z);
       const a = Math.atan2(q[0] - c[0], c[1] - q[1]), r = 48, half = 32 * Math.PI / 180;
       const at = t => `${c[0] + r * Math.sin(t)},${c[1] - r * Math.cos(t)}`;
       lines.push(`<defs><radialGradient id="cone-g" gradientUnits="userSpaceOnUse" cx="${c[0]}" cy="${c[1]}" r="${r}"><stop offset="0" stop-color="#1a73e8" stop-opacity=".5"></stop><stop offset="1" stop-color="#1a73e8" stop-opacity="0"></stop></radialGradient></defs>
@@ -900,8 +901,12 @@ setInterval(() => {
   if (!POS) return;
   const fused = fusion.update(sensor.compass, sensor.yaw);
   S.heading = ronin.on ? roninTick() ?? fused : fused;
-  if ((S.heading == null) !== (drawnHeading == null) || (S.heading != null && Math.abs(PDR.wrap(S.heading - drawnHeading)) >= 2)) {
-    drawnHeading = S.heading;
+  // RoNIN gives the walking direction only while walking. The cone shows where the phone points: its relative
+  // orientation turned by the same north offset (and route correction), so it turns while the user stands still.
+  S.facing = ronin.on && ronin.offset != null && sensor.raw != null
+    ? PDR.norm(sensor.raw + ronin.offset - POS.plan_north_deg + ronin.route) : S.heading;
+  if ((S.facing == null) !== (drawnHeading == null) || (S.facing != null && Math.abs(PDR.wrap(S.facing - drawnHeading)) >= 2)) {
+    drawnHeading = S.facing;
     queueOverlay();
   }
   showPdrText();
