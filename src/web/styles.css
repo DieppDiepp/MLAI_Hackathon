@@ -120,6 +120,8 @@ input { font: inherit; }
 .nav-progress { display: flex; align-items: center; justify-content: space-between; }
 .nav-progress small { font-size: 13px; color: var(--muted); display: block; }
 .nav-progress b { font-size: 18px; font-weight: 500; color: var(--green); }
+.nav-progress .voice-btn { margin: 0 8px 0 auto; border: 1px solid var(--line); }
+.voice-btn.on { color: var(--blue); }
 .progress { display: flex; gap: 4px; }
 .progress i { flex: 1; height: 4px; border-radius: 2px; background: #e8eaed; }
 .progress i.on { background: var(--blue); }
