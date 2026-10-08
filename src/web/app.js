@@ -34,7 +34,8 @@ const S = {
   pdr: null,                // PDR.tracker while directions run: moves the blue dot step by step
   heading: null,            // walking heading in plan degrees (0 = up), moves the dot; null = unknown
   facing: null,             // where the phone points, drawn as the cone; = heading except in RoNIN mode
-  walked: { n: 0, m: 0 }    // steps and metres since directions started (shown to calibrate the knobs)
+  walked: { n: 0, m: 0 },   // steps and metres since directions started (shown to calibrate the knobs)
+  voice: (() => { try { return localStorage.voiceOn !== '0'; } catch { return true; } })() // spoken cues + vibration
 };
 let PW = 1795, PH = 734;    // plan size, read from the data
 let animTimer = 0, routeSeq = 0, overlayQueued = false;
@@ -143,7 +144,7 @@ async function updateRoute(focus = true, keepNav = false) {
   }
   S.loading = false;
   S.steps = buildSteps();
-  if (keepNav) { S.nav = !S.plan.error; S.step = 0; if (S.nav) pdrStart(); }
+  if (keepNav) { S.nav = !S.plan.error; S.step = 0; if (S.nav) pdrStart('rerouted'); }
   renderAll();
   if (focus && S.plan && !S.plan.error) go(S.plan.segments[0].floor); // start floor in 2D, never an automatic 3D
 }
@@ -638,6 +639,8 @@ function navHtml() {
     <div class="nav-progress">
       <div><small>${esc(T(`Bước ${S.step + 1}/${S.steps.length}`, `Step ${S.step + 1} of ${S.steps.length}`))}</small>
         <b>${esc(T(`Còn ~${remainingMinutes(S.step)} phút`, `~${remainingMinutes(S.step)} min left`))}</b></div>
+      <button class="icon-btn voice-btn${S.voice ? ' on' : ''}" data-action="voice" aria-pressed="${S.voice}"
+        aria-label="${esc(S.voice ? T('Tắt hướng dẫn bằng giọng nói', 'Turn voice guidance off') : T('Bật hướng dẫn bằng giọng nói', 'Turn voice guidance on'))}"><span class="ms">${S.voice ? 'volume_up' : 'volume_off'}</span></button>
       <button class="btn btn-danger" data-action="exit-nav">${esc(T('Thoát', 'Exit'))}</button>
     </div>
     <div class="progress">${S.steps.map((_, i) => `<i class="${i <= S.step ? 'on' : ''}"></i>`).join('')}</div>
@@ -777,7 +780,8 @@ function userPos() {
 const offRoute = () => !!(S.nav && S.pdr && S.pdr.state().offRoute);
 // Corridor = inside the floor frame and outside every room.
 const walkable = (id, p) => insideFrame(id, p) && !floorOf(id).data.rooms.some(r => insidePolygon(r.polygon, p[0], p[1]));
-function pdrStart() { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; }
+// cue: what to say as directions (re)start, 'start' or 'rerouted'
+function pdrStart(cue) { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; cues.reset(Date.now()); announce(cue); }
 const pdrText = () => !POS ? '' : (ronin.on ? `RoNIN${ronin.ws?.readyState === 1 ? '' : ` (${T('mất kết nối', 'offline')})`} · ` : '') + `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`
   + (S.walked.n ? ` · ~${(S.walked.m / S.walked.n).toFixed(2)} m/${T('bước', 'step')}` : '')
   + ` · k ${learner.k.toFixed(2)}${learner.legs ? ` (${T('học', 'learned')} ${learner.legs})` : ''}`
@@ -816,6 +820,8 @@ function onStep(len) {
     }
     const now = S.pdr.state(), off = now.offRoute;
     if (off) offRouteMeters += len;
+    const cue = cues.onState(now, endCue(now.segment), Date.now());
+    if (cue) say(cue);
     if (off !== was.offRoute || now.backward !== was.backward) renderPanel(); else liveSync(); // renderPanel syncs too
     queueOverlay();
   }
@@ -846,6 +852,18 @@ window.addEventListener('deviceorientation', e => {
 window.addEventListener('deviceorientationabsolute', e => { // Android Chrome compass
   if (e.alpha != null) sensor.compass = PDR.azimuth(e.alpha, e.beta, e.gamma);
 });
+
+// ---------------------------------------------------------------- voice guidance (rules and clips in voice.js)
+const cues = Voice.cueDetector(), speaker = Voice.player();
+const say = cue => { if (S.voice) speaker.play(cue, S.lang); };
+function announce(cue) { const t = Date.now(); cues.said(cue, t); say(cue); }
+// What to say near the end of route segment i: "almost there", or which shaft to take.
+function endCue(i) {
+  const p = S.plan;
+  if (!p || p.error || i >= p.segments.length - 1) return 'arriving';
+  const up = floorOf(p.segments[i + 1].floor).level > floorOf(p.segments[i].floor).level;
+  return (p.transfer.kind === 'elevator' ? 'elevator_' : 'stairs_') + (up ? 'up' : 'down');
+}
 
 // ---------------------------------------------------------------- RoNIN mode (model on the server, src/backend/ronin.js)
 // Baseline = steps + gyro/compass fusion above. RoNIN = the server's RoNIN network turns raw motion into walking
@@ -976,21 +994,28 @@ const actions = {
   swap: () => { if (S.from && S.to) { [S.from, S.to] = [S.to, S.from]; updateRoute(true); } },
   'clear-route': () => { S.to = null; routeSeq++; updateRoute(false); },
   pref: k => { if (S.pref !== k) { S.pref = k; updateRoute(true); } },
-  'focus-step': i => { const s = S.steps[Number(i)]; if (s) { if (S.nav) { S.step = Number(i); S.pdr.goToStep(S.step); renderPanel(); } go(s.view); } },
+  'focus-step': i => { const s = S.steps[Number(i)]; if (s) { if (S.nav) { S.step = Number(i); S.pdr.goToStep(S.step); cues.reset(Date.now()); renderPanel(); } go(s.view); } },
   'start-nav': () => {
     if (!S.steps.length) return;
     askSensors();
     S.live = true; S.nav = true; S.step = 0; S.sel = null; S.walked = { n: 0, m: 0 };
     S.follow = true; S.followZoom = FOLLOW.zoom; S.course = null;
-    pdrStart();
+    pdrStart('start');
     renderAll(); go(S.steps[0].view);
   },
   'next-step': () => {
     if (S.step >= S.steps.length - 1) return actions['exit-nav']();
-    S.step++; S.pdr.goToStep(S.step); renderPanel(); renderChrome(); go(S.steps[S.step].view);
+    S.step++; S.pdr.goToStep(S.step); cues.reset(Date.now()); renderPanel(); renderChrome(); go(S.steps[S.step].view);
   },
-  'prev-step': () => { if (S.step > 0) { S.step--; S.pdr.goToStep(S.step); renderPanel(); renderChrome(); go(S.steps[S.step].view); } },
-  'exit-nav': () => { S.nav = false; S.follow = false; S.course = null; S.step = 0; renderAll(); go(S.view); },
+  'prev-step': () => { if (S.step > 0) { S.step--; S.pdr.goToStep(S.step); cues.reset(Date.now()); renderPanel(); renderChrome(); go(S.steps[S.step].view); } },
+  'exit-nav': () => { speaker.stop(); S.nav = false; S.follow = false; S.course = null; S.step = 0; renderAll(); go(S.view); },
+  // speaker button: voice guidance (and its vibration) on / off, remembered in this browser
+  voice: () => {
+    S.voice = !S.voice;
+    try { localStorage.voiceOn = S.voice ? '1' : '0'; } catch { /* private mode */ }
+    if (!S.voice) speaker.stop();
+    renderPanel();
+  },
   'close-room': () => { S.sel = null; renderAll(); },
   'route-to-room': () => {
     const t = S.sel;

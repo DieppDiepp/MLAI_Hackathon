@@ -62,6 +62,7 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 | N2 | Màn hình bước | Biểu tượng và tiêu đề bước, "Bước i/n", "Còn ~x phút", thanh tiến độ |
 | N3 | Chuyển bước | Nút lùi, nút "Bước tiếp theo". Bước cuối thì nút là "Đã đến nơi", bấm là thoát dẫn đường. Nút "Thoát" |
 | N4 | Đổi điểm khi đang dẫn đường | Có link "Đổi" cạnh điểm đi, điểm đến. Đổi xong thì tìm đường lại và tự vào lại chế độ dẫn đường |
+| N5 | Giọng nói | Chuông rồi câu hướng dẫn (rẽ, đi thẳng, ngược hướng, lệch đường, đường mới, thang, sắp tới, đã tới), rung với câu cần làm ngay. Nút loa cạnh "Thoát" bật tắt, lưu lại. Cùng luật và cùng file âm thanh với app (`VoiceGuide.kt` bên app, `src/web/voice.js` bên web) |
 
 App thêm: vị trí người dùng tự di chuyển trên bản đồ theo cảm biến (mục 7). Tới mốc thì có thể tự sang bước tiếp, nhưng vẫn giữ nút bấm tay.
 

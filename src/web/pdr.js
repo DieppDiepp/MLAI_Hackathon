@@ -285,9 +285,16 @@ const PDR = (() => {
     }
 
     function state() {
-      if (free) return { floor: floor(), pos: free, offRoute: true, arrived: false, backward: false };
+      if (free) return { floor: floor(), pos: free, offRoute: true, arrived: false, backward: false, segment };
       const a = pointAlong(pts(), walkedPx);
-      return { floor: floor(), pos: a.p, offRoute: false, arrived: a.atEnd && segment === segs.length - 1, backward };
+      // for voice guidance (null at a shaft): the next turn (deg, > 0 = right) and how far it is, how far the
+      // end of this segment is. turnIndex counts the turns of this segment, so a cue is said once per turn.
+      const onLine = walking && Number.isFinite(walkedPx), c = onLine ? corners[nextCorner] : null;
+      return {
+        floor: floor(), pos: a.p, offRoute: false, arrived: a.atEnd && segment === segs.length - 1, backward,
+        segment, turnIndex: nextCorner, nextTurn: c ? c.turn : null,
+        metersToTurn: c ? metersAlong(walkedPx, c.dist) : null, metersToEnd: onLine ? metersAlong(walkedPx, Infinity) : null
+      };
     }
 
     const lineHeading = () => (walking && !free ? directionAt(pts(), walkedPx) : null);

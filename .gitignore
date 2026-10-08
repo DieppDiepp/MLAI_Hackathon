@@ -13,6 +13,9 @@ data/*
 *.mp4
 *.mov
 *.MOV
+# Ngoại lệ: câu hướng dẫn giọng nói của web là tài nguyên app, không phải dữ liệu thô (bản gốc ở repo Android)
+!src/web/voice/*.mp3
+!src/web/voice/*.wav
 
 # Kết quả chạy pipeline, chỉ giữ bản đã chốt ở maps/
 generate_map_pipeline/runs/
