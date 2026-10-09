@@ -12,7 +12,7 @@ const ISO = { tilt: 56, spin: -32 };
 const DEFAULT_FROM = { floor: 'tang-2', id: 40 };   // "Quầy đăng ký khám" (registration desk)
 const DEFAULT_TO = { floor: 'tang-3', id: 1 };   // "Phòng cách ly" (isolation room, top left)
 // Heading-up camera during directions, like Google Maps: the route ahead points up the screen.
-const FOLLOW = { tilt: 40, zoom: 2.4, dotY: 0.7, ms: 300 }; // tilt (deg), zoom x fit, dot height (0 top, 1 bottom), smoothing time
+const FOLLOW = { tilt: 52, zoom: 2.4, dotY: 0.7, ms: 300 }; // tilt (deg), zoom x fit, dot height (0 top, 1 bottom), smoothing time
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -45,8 +45,12 @@ const el = {
   panel: $('panel'), body: $('panel-body'), map: $('map'), world: $('world'), overlay: $('overlay'),
   lines: $('overlay-lines'), items: $('overlay-items'), chip: $('view-chip'), rail: $('rail'),
   empty: $('empty-card'), status: $('map-status'), lang: $('lang-btn'), hospital: $('hospital-name'),
-  recenter: $('recenter-btn'), top: $('topbar')
+  recenter: $('recenter-btn'), top: $('topbar'), canvas: $('gl-map')
 };
+// WebGL renderer (gl.js). Null without WebGL: the CSS 3D + SVG world below draws the floors instead.
+let GL = null;
+try { GL = MapGL.create(el.canvas); } catch (e) { console.warn('WebGL off, using SVG:', e); }
+if (!GL) el.canvas.remove();
 
 // ---------------------------------------------------------------- text helpers
 const T = (vi, en) => (S.lang === 'vi' ? vi : en);
@@ -117,7 +121,8 @@ async function loadFloors() {
     const first = S.floors.find(f => f.data);
     if (first) { PW = first.data.width; PH = first.data.height; }
     el.status.hidden = true;
-    buildWorld();
+    if (GL) GL.setFloors(S.floors.map(f => ({ id: f.id, data: f.data, frame: frameOf(f) })), PW, PH);
+    else buildWorld();
     renderAll();
     go(S.from ? S.from.floor : S.floors.find(f => f.data).id, false); // open in 2D; 3D only on the user's tap
     updateRoute(false);
@@ -324,7 +329,7 @@ function buildWorld() {
   }
 }
 
-function drawFloors() { S.floors.forEach(drawFloor); }
+function drawFloors() { if (GL) { glRoute(); glRequest(); } else S.floors.forEach(drawFloor); }
 
 function drawFloor(f) {
   const fr = frameOf(f);
@@ -355,6 +360,7 @@ function drawFloor(f) {
 function applyCamera() {
   const cam = S.cam;
   if (!cam) return;
+  if (GL) { glCamera(); return; }
   const { w, h } = mapSize();
   const tr = S.anim ? `transform ${DUR}ms ${EASE}` : 'none';
   Object.assign(el.world.style, {
@@ -375,6 +381,58 @@ function applyCamera() {
   queueOverlay();
 }
 
+// ---------------------------------------------------------------- WebGL view (gl.js)
+// Replaces the CSS transition: on go() the camera, each floor's z and each floor's fade ease over DUR.
+// Frames are drawn on demand (camera moved, data changed), and every frame while a route is shown
+// because its chevrons and beams move.
+const glView = { shown: null, tween: null, plan: undefined, raf: 0 };
+const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
+const glTarget = () => ({
+  cam: S.cam,
+  z: S.floors.map((f, i) => zOf(i, S.view)),
+  a: S.floors.map(f => (S.view === 'all' || S.view === f.id ? 1 : 0))
+});
+function glCamera() {
+  if (S.anim && glView.shown) glView.tween = { ...glView.shown, t0: performance.now() };
+  el.overlay.classList.toggle('hidden', S.anim);
+  glRequest();
+  queueOverlay();
+}
+function glRequest() { if (!glView.raf) glView.raf = requestAnimationFrame(glFrame); }
+function glFrame(now) {
+  glView.raf = 0;
+  if (!S.cam) return;
+  const to = glTarget(), tw = glView.tween;
+  let cur = to;
+  if (tw) {
+    const k = Math.min(1, (now - tw.t0) / DUR), e = easeInOut(k), L = (a, b) => (a == null ? b : a + (b - a) * e);
+    cur = {
+      cam: Object.fromEntries(Object.keys(to.cam).map(n => [n, L(tw.cam[n], to.cam[n])])),
+      z: to.z.map((z, i) => L(tw.z[i], z)), a: to.a.map((a, i) => L(tw.a[i], a))
+    };
+    if (k >= 1) glView.tween = null;
+  }
+  glView.shown = cur;
+  const { w, h } = mapSize(), id = (t, f) => (t && !isPoint(t) && t.floor === f ? t.id : -9);
+  GL.render(cur.cam, S.floors.map((f, i) => ({
+    z: cur.z[i], alpha: cur.a[i], onRoute: S.view === 'all' && onRoute(f.id), hl: [id(S.sel, f.id), id(S.to, f.id), id(S.from, f.id)]
+  })), { w, h, raise: 1.6, xray: S.view !== 'all' });
+  if (glView.tween || (S.plan && !S.plan.error)) glRequest();
+}
+// The route geometry is rebuilt only when the route itself changes.
+function glRoute() {
+  if (glView.plan === S.plan) return;
+  glView.plan = S.plan;
+  const p = S.plan;
+  if (!p || p.error) return GL.setRoute(null);
+  const end = p.segments[p.segments.length - 1];
+  const beams = [{ floor: end.floor, at: end.pts[end.pts.length - 1], color: '#d93025' }];
+  if (p.transfer) beams.push(
+    { floor: p.segments[0].floor, at: center(roomOf(p.transfer.a).polygon), color: '#1a73e8' },
+    { floor: end.floor, at: center(roomOf(p.transfer.b).polygon), color: '#1a73e8' });
+  GL.setRoute({ segments: p.segments, beams });
+}
+
 // ---------------------------------------------------------------- overlay (labels, pins, floor tags)
 function queueOverlay() {
   if (overlayQueued) return;
@@ -386,11 +444,12 @@ function queueOverlay() {
 
 function renderOverlay() {
   const cam = S.cam;
-  if (!cam || S.anim) { el.items.innerHTML = ''; el.lines.innerHTML = ''; return; }
+  if (!cam || S.anim) { patchItems([]); el.lines.innerHTML = ''; return; }
   const { w, h } = mapSize(), is3d = S.view === 'all';
   const zf = id => zOf(S.floors.findIndex(f => f.id === id), S.view);
   const P = (p, z) => project(p, z);
-  const items = [], lines = [];
+  const items = [], lines = []; // items: [html without position, left px, top px]
+  const zRoom = GL ? GL.ROOM_H : 0; // room labels sit on the WebGL room blocks
 
   if (is3d) {
     // floor tags at the left-most corner of each plate
@@ -398,7 +457,7 @@ function renderOverlay() {
       const lm = corners(frameOf(f)).map(p => P(p, zf(f.id))).reduce((a, b) => (a[0] < b[0] ? a : b));
       const cls = ['floor-tag', onRoute(f.id) ? 'on-route' : '', f.data ? '' : 'todo'].join(' ');
       const text = f.data ? T(`${f.data.rooms.length} phòng`, `${f.data.rooms.length} rooms`) : T('Chưa có sơ đồ', 'No map yet');
-      items.push(`<div class="${cls}" data-floor="${f.id}" style="left:${Math.max(8, lm[0] - 4)}px;top:${lm[1] - 10}px"><i>${esc(f.short || f.level)}</i>${esc(text)}</div>`);
+      items.push([`<div class="${cls}" data-floor="${f.id}"><i>${esc(f.short || f.level)}</i>${esc(text)}</div>`, Math.max(8, lm[0] - 4), lm[1] - 10]);
     }
     // dashed lines between matching stairs/elevators of neighbouring floors
     for (let i = 0; i + 1 < S.floors.length; i++) {
@@ -421,10 +480,10 @@ function renderOverlay() {
       const a = P(center(ra.polygon), zf(s0.floor)), b = P(center(rb.polygon), zf(sl.floor));
       const icon = p.transfer.kind === 'elevator' ? 'elevator' : 'stairs';
       if (is3d) lines.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="8" stroke-linecap="round"></line><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#1a73e8" stroke-width="4" stroke-linecap="round"></line>`);
-      if (visible(s0.floor)) items.push(`<div class="pin-shaft" style="left:${a[0]}px;top:${a[1]}px"><span class="ms sm">${icon}</span></div>`);
-      if (visible(sl.floor)) items.push(`<div class="pin-shaft" style="left:${b[0]}px;top:${b[1]}px"><span class="ms sm">${icon}</span></div>`);
+      if (visible(s0.floor)) items.push([`<div class="pin-shaft"><span class="ms sm">${icon}</span></div>`, a[0], a[1]]);
+      if (visible(sl.floor)) items.push([`<div class="pin-shaft"><span class="ms sm">${icon}</span></div>`, b[0], b[1]]);
     }
-    if (visible(sl.floor)) { const q = P(sl.pts[sl.pts.length - 1], zf(sl.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px">location_on</span>`); }
+    if (visible(sl.floor)) { const q = P(sl.pts[sl.pts.length - 1], zf(sl.floor)); items.push(['<span class="ms fill pin-end">location_on</span>', q[0], q[1]]); }
   }
   const me = userPos(); // the one blue dot, with a heading cone when the heading is known
   if (me && visible(me.floor)) {
@@ -437,11 +496,10 @@ function renderOverlay() {
       lines.push(`<defs><radialGradient id="cone-g" gradientUnits="userSpaceOnUse" cx="${c[0]}" cy="${c[1]}" r="${r}"><stop offset="0" stop-color="#1a73e8" stop-opacity=".5"></stop><stop offset="1" stop-color="#1a73e8" stop-opacity="0"></stop></radialGradient></defs>
         <path d="M${c[0]},${c[1]} L${at(a - half)} A${r},${r} 0 0 1 ${at(a + half)} Z" fill="url(#cone-g)"></path>`);
     }
-    // negative delay keeps the pulse running smoothly although the overlay is redrawn often
-    items.push(`<div class="pin-me" style="left:${c[0]}px;top:${c[1]}px;--pulse-delay:-${Date.now() % 2000}ms"></div>`);
+    items.push(['<div class="pin-me"></div>', c[0], c[1]]);
   }
   if (isPoint(S.sel) && visible(S.sel.floor)) {
-    const q = P([S.sel.x, S.sel.y], zf(S.sel.floor)); items.push(`<span class="ms fill pin-end" style="left:${q[0]}px;top:${q[1]}px;color:var(--blue)">location_on</span>`);
+    const q = P([S.sel.x, S.sel.y], zf(S.sel.floor)); items.push(['<span class="ms fill pin-end" style="color:var(--blue)">location_on</span>', q[0], q[1]]);
   }
 
   if (!is3d) {
@@ -449,8 +507,8 @@ function renderOverlay() {
     if (f && f.data) {
       // font grows a little with zoom; a label is drawn only if it fits inside its room
       const fs = Math.max(10, Math.min(14, Math.round(10 + (cam.s / S.fit - 1) * 2.2)));
-      const box = (x0, y0, x1, y1) => {
-        const c = corners([x0, y0, x1, y1]).map(q => P(q, 0)), xs = c.map(q => q[0]), ys = c.map(q => q[1]);
+      const box = (x0, y0, x1, y1, z = 0) => {
+        const c = corners([x0, y0, x1, y1]).map(q => P(q, z)), xs = c.map(q => q[0]), ys = c.map(q => q[1]);
         return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
       };
       const put = (text, cx, cy, bw, bh, color, area) => {
@@ -463,12 +521,12 @@ function renderOverlay() {
           if (cur && cur + cw + L > bw - 4) { n++; cur = L; } else cur += (cur ? cw : 0) + L;
         }
         if (n > maxLines) return;
-        items.push(`<div class="lbl${area ? ' area' : ''}" style="left:${cx}px;top:${cy}px;width:${bw - 4}px;font-size:${area ? fs - 1 : fs}px;line-height:${lh}px${area ? '' : ';color:' + esc(color)}">${esc(text)}</div>`);
+        items.push([`<div class="lbl${area ? ' area' : ''}" style="width:${bw - 4}px;font-size:${area ? fs - 1 : fs}px;line-height:${lh}px${area ? '' : ';color:' + esc(color)}">${esc(text)}</div>`, cx, cy]);
       };
       for (const r of f.data.rooms) {
         if (!r.name) continue;
-        const b = box(...bbox(r.polygon));
-        const c = r.label_at ? P(r.label_at, 0) : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+        const b = box(...bbox(r.polygon), zRoom);
+        const c = r.label_at ? P(r.label_at, zRoom) : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
         const bw = r.label_at ? 2 * Math.min(c[0] - b[0], b[2] - c[0]) : b[2] - b[0];
         const bh = r.label_at ? 2 * Math.min(c[1] - b[1], b[3] - c[1]) : b[3] - b[1];
         put(roomName(r), c[0], c[1], bw, bh, r.text_color || '#1f1f1f', false);
@@ -480,7 +538,29 @@ function renderOverlay() {
     }
   }
   el.lines.innerHTML = lines.join('');
-  el.items.innerHTML = items.join('');
+  patchItems(items);
+}
+
+// Overlay items keep their DOM node while their content is unchanged; a camera move then only sets
+// left/top instead of re-parsing every label (the follow camera moves every frame).
+const itemNodes = new Map(); // html -> node
+function patchItems(items) {
+  const keep = new Set();
+  for (const [html, x, y] of items) {
+    let n = itemNodes.get(html);
+    if (!n || keep.has(n)) {
+      const t = document.createElement('template');
+      t.innerHTML = html;
+      n = t.content.firstElementChild;
+      if (!itemNodes.has(html)) itemNodes.set(html, n);
+      el.items.appendChild(n);
+    }
+    keep.add(n);
+    n.style.left = x + 'px';
+    n.style.top = y + 'px';
+  }
+  for (const [html, n] of itemNodes) if (!keep.has(n)) { n.remove(); itemNodes.delete(html); }
+  for (const n of [...el.items.children]) if (!keep.has(n)) n.remove(); // duplicates of one html
 }
 
 // ---------------------------------------------------------------- map chrome (rail, view chip, empty card)
@@ -1115,16 +1195,17 @@ el.map.addEventListener('wheel', e => {
 
 function tap(target, at) {
   if (!target || !target.closest) return;
-  const fe = target.closest('[data-floor]'), re = target.closest('[data-room]');
-  if (S.view === 'all') { if (fe) go(fe.dataset.floor); return; }
+  let fe = target.closest('[data-floor]')?.dataset.floor, re = target.closest('[data-room]')?.dataset.room;
+  if (GL && target === el.canvas) ({ fe, re } = glPick(at));
+  if (S.view === 'all') { if (fe) go(fe); return; }
   if (offRoute()) { // the dot left the route: a tap = "I am here", find the way again from there
     const spot = unproject(at);
-    if (re) rerouteFrom({ floor: S.view, id: Number(re.dataset.room) });
+    if (re != null) rerouteFrom({ floor: S.view, id: Number(re) });
     else if (insideFrame(S.view, spot)) rerouteFrom({ floor: S.view, x: Math.round(spot[0]), y: Math.round(spot[1]) });
     return;
   }
-  if (re) {
-    S.sel = { floor: S.view, id: Number(re.dataset.room) };
+  if (re != null) {
+    S.sel = { floor: S.view, id: Number(re) };
     S.search = null;
     el.panel.classList.remove('collapsed');
     renderAll();
@@ -1140,11 +1221,26 @@ function tap(target, at) {
   }
 }
 
-// Screen point (map-local px) -> plan pixels. Only for the 2D view, where the floor sits at z = 0
-// (tilted while following during directions).
-function unproject([sx, sy]) {
-  const { w, h } = mapSize(), cam = S.cam, a = cam.spin * Math.PI / 180;
-  const vx = (sx - w / 2 - cam.tx) / cam.s, vy = (sy - h / 2 - cam.ty) / cam.s / Math.cos(cam.tilt * Math.PI / 180);
+// Canvas tap -> { fe: floor id } in the 3D stack (top floor first, it is nearest), { re: room index } in 2D
+// (tested on the top of the room blocks).
+function glPick(at) {
+  if (S.view === 'all') {
+    for (let i = S.floors.length - 1; i >= 0; i--) {
+      const f = S.floors[i], fr = frameOf(f), [x, y] = unproject(at, zOf(i, 'all'));
+      if (x >= fr[0] - PAD && x <= fr[2] + PAD && y >= fr[1] - PAD && y <= fr[3] + PAD) return { fe: f.id };
+    }
+    return {};
+  }
+  const f = floorOf(S.view), [x, y] = unproject(at, GL.ROOM_H);
+  const i = f && f.data ? f.data.rooms.findIndex(r => insidePolygon(r.polygon, x, y)) : -1;
+  return i >= 0 ? { re: i } : {};
+}
+
+// Screen point (map-local px) -> plan pixels on the plane at height z (the floor in 2D is at z = 0,
+// tilted while following during directions).
+function unproject([sx, sy], z = 0) {
+  const { w, h } = mapSize(), cam = S.cam, a = cam.spin * Math.PI / 180, t = cam.tilt * Math.PI / 180;
+  const vx = (sx - w / 2 - cam.tx) / cam.s, vy = ((sy - h / 2 - cam.ty) / cam.s + z * Math.sin(t)) / Math.cos(t);
   return [vx * Math.cos(a) + vy * Math.sin(a) + PW / 2, -vx * Math.sin(a) + vy * Math.cos(a) + PH / 2];
 }
 const insideFrame = (id, [x, y]) => { const f = floorOf(id), fr = frameOf(f); return !!(f && f.data) && x >= fr[0] && x <= fr[2] && y >= fr[1] && y <= fr[3]; };

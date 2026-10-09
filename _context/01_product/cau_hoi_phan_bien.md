@@ -59,3 +59,5 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Bệnh viện đổi tên hay đổi chức năng phòng thì sao? | Nhân viên bấm vào phòng trên trang CRM, sửa tên, lưu. Không cần số hóa lại sơ đồ. Bản đồ cập nhật cho bệnh nhân ở lần mở app sau. Tên gốc vẫn giữ, khôi phục được bằng một nút |
 | Ai cũng sửa được tên phòng à? | Bản demo chưa có đăng nhập. Bản thật cần tài khoản nhân viên và lưu lịch sử ai sửa gì |
 | Nhiều bác sĩ cùng nhận một yêu cầu? | Người bấm "Tôi đang tới" đầu tiên chuyển yêu cầu sang trạng thái đang xử lý. Mọi bác sĩ thấy ngay trạng thái mới |
+| Bản đồ 3D có làm điện thoại cũ chậm hay tốn pin? | Mỗi tầng vẽ bằng 1 lệnh WebGL, hình dựng một lần lúc tải. Chọn phòng hay đổi tuyến chỉ đổi vài số trong shader. Không có tuyến thì chỉ vẽ khi bản đồ di chuyển. Máy không hỗ trợ WebGL thì tự dùng bản vẽ 2D cũ |
+| Khối phòng 3D có che mất đường đi không? | Khối phòng thấp (khoảng 1 m theo tỉ lệ). Đoạn bị che vẫn hiện mờ xuyên qua khối. Mặt bằng 2D không nghiêng thì không che gì |
