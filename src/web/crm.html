@@ -106,7 +106,8 @@
   const roomOf = t => { const f = t && floorOf(t.floor); return f && f.data ? f.data.rooms[t.id] : null; };
   const place = t => (t ? `${roomTitle(roomOf(t), 'vi') || 'Phòng ' + t.id} · ${(floorOf(t.floor) || {}).name || t.floor}` : '—');
   const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `${s} giây trước` : `${Math.round(s / 60)} phút trước`; };
-  const tag = id => '#' + id.slice(0, 4);
+  // queue number when the patient typed one, else a short form of the random session id
+  const tag = p => (p.state && p.state.ticket ? 'STT ' + p.state.ticket : '#' + p.id.slice(0, 4));
   const RANK = { open: 0, coming: 1 };
   const sorted = () => [...patients.values()].sort((a, b) => (RANK[a.help] ?? 2) - (RANK[b.help] ?? 2) || b.updatedAt - a.updatedAt);
   const bbox = poly => {
@@ -170,7 +171,7 @@
         : p.help === 'coming' ? `<button class="btn btn-outline" data-act="done" data-id="${esc(p.id)}">Đã xử lý xong</button>` : '';
       return `<div class="card ${p.help || ''} ${p.online ? '' : 'offline'} ${p.id === sel ? 'sel' : ''}" data-pid="${esc(p.id)}">
         <div class="who">
-          <b>Khách ${esc(tag(p.id))}${p.online ? '' : ' (mất kết nối)'}</b>
+          <b>Khách ${esc(tag(p))}${p.online ? '' : ' (mất kết nối)'}</b>
           ${status}
           <span>Gần: ${esc(place(s.at))}</span>
           <span>Đến: ${esc(place(s.to))}</span>
@@ -203,8 +204,8 @@
       if (k > 1) { x += 48 * Math.cos(k * 2.4); y += 48 * Math.sin(k * 2.4); }
       const cls = [p.help || '', p.online ? '' : 'offline', p.id === sel ? 'sel' : ''].join(' ');
       return `<g class="pin ${cls}" data-pid="${esc(p.id)}" transform="translate(${x},${y})">
-        <circle class="pulse" r="14"></circle><circle class="dot" r="14"></circle><text y="-24">${esc(tag(p.id))}</text>
-        <title>Khách ${esc(tag(p.id))} · gần ${esc(place(p.state && p.state.at))}</title></g>`;
+        <circle class="pulse" r="14"></circle><circle class="dot" r="14"></circle><text y="-24">${esc(tag(p))}</text>
+        <title>Khách ${esc(tag(p))} · gần ${esc(place(p.state && p.state.at))}</title></g>`;
     });
     svg.innerHTML = rooms.join('') + labels(f) + pins.join('');
   }

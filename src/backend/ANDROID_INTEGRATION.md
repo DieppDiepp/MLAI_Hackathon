@@ -412,6 +412,7 @@ wss://45-128-222-24.sslip.io/live?role=patient&id=<mã phiên>
 ```json
 {
   "type": "state",
+  "ticket": "25",
   "from": { "floor": "tang-2", "id": 40 },
   "to": { "floor": "tang-3", "id": 4 },
   "at": { "floor": "tang-2", "id": 31 },
@@ -426,6 +427,7 @@ wss://45-128-222-24.sslip.io/live?role=patient&id=<mã phiên>
 
 | Field | Kiểu | Ý nghĩa |
 |---|---|---|
+| `ticket` | chuỗi | Số thứ tự khám người dùng nhập, chỉ chữ số, tối đa 6. CRM hiện "STT 25" thay cho mã ngẫu nhiên. Chưa nhập thì gửi `""` |
 | `from`, `to` | phòng hoặc `null` | Điểm đi, điểm đến. Luôn là **phòng** `{floor, id}`. Người dùng ghim một chỗ trên sơ đồ thì gửi phòng gần chỗ đó nhất |
 | `at` | phòng hoặc `null` | Phòng gần vị trí hiện tại nhất. CRM ghi "Đang ở gần ...". Tính lại từ `pos` mỗi lần gửi |
 | `pos` | `{floor, x, y}` hoặc `null` | Vị trí hiện tại app đang vẽ cho người dùng, pixel trên sơ đồ. CRM chấm đúng điểm này. Gửi `null` thì CRM chấm giữa phòng `at` |
