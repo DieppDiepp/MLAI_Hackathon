@@ -27,8 +27,9 @@
       <div id="panel-body" class="panel-body"></div>
     </aside>
 
-    <!-- Map: 3D stack of all floors or a single 2D floor -->
+    <!-- Map: 3D stack of all floors or a single 2D floor. WebGL canvas (gl.js); without WebGL the CSS 3D world -->
     <main id="map" class="map">
+      <canvas id="gl-map" class="gl-map"></canvas>
       <div id="world" class="world"></div>
       <div id="overlay" class="overlay">
         <svg id="overlay-lines" class="overlay-lines"></svg>
@@ -48,6 +49,8 @@
   <script src="names.js"></script>
   <script src="pdr.js"></script>
   <script src="voice.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js"></script>
+  <script src="gl.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
