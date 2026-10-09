@@ -76,6 +76,8 @@ input { font: inherit; }
 .error-row .ms { color: var(--red); }
 .help-row { display: flex; gap: 12px; align-items: center; font-size: 14px; line-height: 1.45; color: var(--ink-2); background: var(--blue-soft); border-radius: 12px; padding: 10px 12px; }
 .help-row .ms { color: var(--blue); }
+.ticket-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 14px; color: var(--ink-2); }
+.ticket-row input { width: 96px; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--ink); text-align: center; }
 .loading-row { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--blue-soft); border-top-color: var(--blue); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

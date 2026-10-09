@@ -29,6 +29,7 @@ const S = {
   lang: 'vi',
   live: false,              // true once the user picked a place: from then on the doctor CRM sees them
   help: null,               // "I am lost" request: null | 'sending' | 'open' | 'coming' | 'done'
+  ticket: (() => { try { return sessionStorage.ticket || ''; } catch { return ''; } })(), // queue number, the CRM shows it instead of the random id
   cam: null, fit: 1, anim: false, userMoved: false,
   iso: { ...ISO },
   pdr: null,                // PDR.tracker while directions run: moves the blue dot step by step
@@ -630,9 +631,11 @@ function helpHtml() {
     coming: T('Nhân viên đang tới hỗ trợ bạn.', 'A staff member is on the way.'),
     done: T('Yêu cầu hỗ trợ đã xong.', 'Your help request is closed.')
   }[S.help];
+  const ticket = `<label class="ticket-row">${esc(T('Số thứ tự khám', 'Queue number'))}
+    <input id="ticket-input" inputmode="numeric" maxlength="6" placeholder="${esc(T('VD: 25', 'e.g. 25'))}" value="${esc(S.ticket)}"></label>`;
   const row = msg ? `<div class="help-row"><span class="ms">support_agent</span><div>${esc(msg)}</div></div>` : '';
-  if (S.help && S.help !== 'done') return row;
-  return row + `<button class="btn btn-danger" data-action="help"><span class="ms md">sos</span>${esc(T('Tôi bị lạc', 'I am lost'))}</button>`;
+  if (S.help && S.help !== 'done') return ticket + row;
+  return ticket + row + `<button class="btn btn-danger" data-action="help"><span class="ms md">sos</span>${esc(T('Tôi bị lạc', 'I am lost'))}</button>`;
 }
 
 function idleHtml() {
@@ -803,7 +806,7 @@ function liveState() {
   // pos = the blue dot of this map, so the CRM dot lands on the same spot
   const me = userPos();
   return {
-    type: 'state', from: room(S.from), to: room(S.to), at: room(at),
+    type: 'state', ticket: S.ticket, from: room(S.from), to: room(S.to), at: room(at),
     pos: me && { floor: me.floor, x: Math.round(me.pos[0]), y: Math.round(me.pos[1]) },
     nav: S.nav, step: S.step, steps: S.steps.length, title: s ? s.title : ''
   };
@@ -1123,6 +1126,11 @@ document.addEventListener('click', e => {
 });
 el.body.addEventListener('input', e => {
   if (e.target.id === 'search-input') { S.search.q = e.target.value; renderSearch(); }
+  if (e.target.id === 'ticket-input') {
+    S.ticket = e.target.value = e.target.value.replace(/\D/g, '');
+    try { sessionStorage.ticket = S.ticket; } catch { /* private mode: keep it in memory only */ }
+    liveSync();
+  }
 });
 el.body.addEventListener('keydown', e => {
   if (e.target.id === 'search-input' && e.key === 'Enter') {
