@@ -718,6 +718,7 @@ function navHtml() {
         <b>${esc(T(`Còn ~${remainingMinutes(S.step)} phút`, `~${remainingMinutes(S.step)} min left`))}</b></div>
       <button class="icon-btn voice-btn${S.voice ? ' on' : ''}" data-action="voice" aria-pressed="${S.voice}"
         aria-label="${esc(S.voice ? T('Tắt hướng dẫn bằng giọng nói', 'Turn voice guidance off') : T('Bật hướng dẫn bằng giọng nói', 'Turn voice guidance on'))}"><span class="ms">${S.voice ? 'volume_up' : 'volume_off'}</span></button>
+      ${navigator.mediaDevices?.getUserMedia ? `<button class="icon-btn" data-action="ar" aria-label="${esc(T('Chỉ đường bằng camera', 'Camera directions'))}"><span class="ms">photo_camera</span></button>` : ''}
       <button class="btn btn-danger" data-action="exit-nav">${esc(T('Thoát', 'Exit'))}</button>
     </div>
     <div class="progress">${S.steps.map((_, i) => `<i class="${i <= S.step ? 'on' : ''}"></i>`).join('')}</div>
@@ -1008,6 +1009,7 @@ setInterval(() => {
     queueOverlay();
   }
   showPdrText();
+  arRender();
   // the browser drops the wake lock when the page is hidden; ask again once visible
   if (S.nav && !wakeLock && !wakeLockAsked && document.visibilityState === 'visible' && navigator.wakeLock) {
     wakeLockAsked = true;
@@ -1111,7 +1113,7 @@ const actions = {
   }
 };
 
-Object.assign(actions, chatActions); // assistant chat actions, see assistant.js
+Object.assign(actions, chatActions, arActions); // assistant chat (assistant.js), camera arrow (ar.js)
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-action]');
