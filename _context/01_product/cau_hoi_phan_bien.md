@@ -61,3 +61,16 @@ Các câu Ban tổ chức (BTC) và giám khảo dễ hỏi, kèm cách trả l�
 | Nhiều bác sĩ cùng nhận một yêu cầu? | Người bấm "Tôi đang tới" đầu tiên chuyển yêu cầu sang trạng thái đang xử lý. Mọi bác sĩ thấy ngay trạng thái mới |
 | Bản đồ 3D có làm điện thoại cũ chậm hay tốn pin? | Mỗi tầng vẽ bằng 1 lệnh WebGL, hình dựng một lần lúc tải. Chọn phòng hay đổi tuyến chỉ đổi vài số trong shader. Không có tuyến thì chỉ vẽ khi bản đồ di chuyển. Máy không hỗ trợ WebGL thì tự dùng bản vẽ 2D cũ |
 | Khối phòng 3D có che mất đường đi không? | Khối phòng thấp (khoảng 1 m theo tỉ lệ). Đoạn bị che vẫn hiện mờ xuyên qua khối. Mặt bằng 2D không nghiêng thì không che gì |
+
+## Trợ lý hỏi đường (chatbot)
+
+| Câu hỏi | Trả lời |
+|---|---|
+| Chatbot bịa ra phòng không có thật thì sao? | Model chỉ được chọn mã phòng trong danh mục lấy từ bản đồ. Server kiểm tra lại: mã không có thật hay phòng không tên thì bỏ, không vẽ đường. Số phút, số mét do server tính từ bản đồ, model không được nói |
+| Người bệnh hỏi về thuốc, triệu chứng? | Trợ lý không tư vấn y tế, hướng dẫn tới quầy đăng ký hoặc bác sĩ. Đã thử câu "đau bụng uống thuốc gì": trợ lý từ chối và chỉ quầy |
+| "Nhà vệ sinh gần nhất" có đúng là gần nhất không? | Có. Server tính đường đi tới mọi phòng cùng tên và chọn đường ngắn nhất, không để model đoán |
+| Người già không biết gõ? | Bấm micro rồi nói, chữ hiện ngay khi nói. Câu trả lời được đọc to. Vẫn còn ô tìm phòng và nút "Tôi bị lạc" như cũ |
+| Tốn tiền gọi model không, ai cũng spam được? | Dùng model flash-lite rẻ, mỗi câu khoảng 1 đến 2 giây. Mỗi IP tối đa 12 câu một phút. Key chỉ nằm ở server |
+| Gửi câu hỏi của bệnh nhân cho Google có lộ thông tin không? | Chỉ gửi câu chữ trong khung chat và phòng đang đứng, không có tên hay số điện thoại. Bản thật cần ghi rõ trong điều khoản, hoặc chạy model trong nước |
+| Mất mạng hoặc model lỗi? | Trợ lý báo "chưa kết nối được, thử lại". Tìm phòng, chỉ đường, nút "Tôi bị lạc" không phụ thuộc chatbot |
+

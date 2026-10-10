@@ -9,6 +9,10 @@ const { attachRonin } = require('./ronin');
 const { pxPerM, polylineMeters } = require('./scale');
 const { createRooms } = require('./rooms');
 const positioning = require('./positioning');
+const { createChat } = require('./chat');
+
+// Secrets (GEMINI_API_KEY) from src/backend/.env when it exists; never committed.
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* no .env: use the real environment */ }
 
 const PORT = process.env.PORT || 3000;
 
@@ -42,7 +46,7 @@ const app = express();
 
 // Clients (web in src/web, Android app) live on other origins. The API is public; only room names are writable.
 app.use((req, res, next) => {
-  res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' });
+  res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' });
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -110,6 +114,10 @@ const sendRoom = (res, r) => (r.error ? res.status(r.error === 'not-found' ? 404
 app.put('/api/rooms/:floor/:id/name', express.json({ limit: '4kb' }), (req, res) =>
   sendRoom(res, rooms.rename(req.params.floor, Number(req.params.id), req.body)));
 app.delete('/api/rooms/:floor/:id/name', (req, res) => sendRoom(res, rooms.reset(req.params.floor, Number(req.params.id))));
+
+// POST /api/chat: the hospital assistant (Gemini), see chat.js.
+const chat = createChat({ floors: FLOORS, router, scaleOf, hospital: HOSPITAL });
+app.post('/api/chat', express.json({ limit: '16kb' }), (req, res) => chat.handle(req, res));
 
 const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live, /api/ronin`));
 attachLive(server);
