@@ -62,6 +62,7 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 | N3 | Chuyển bước | Nút lùi, nút "Bước tiếp theo". Bước cuối thì nút là "Đã đến nơi", bấm là thoát dẫn đường. Nút "Thoát" |
 | N4 | Đổi điểm khi đang dẫn đường | Có link "Đổi" cạnh điểm đi, điểm đến. Đổi xong thì tìm đường lại và tự vào lại chế độ dẫn đường |
 | N5 | Giọng nói | Chuông rồi câu hướng dẫn (rẽ, đi thẳng, ngược hướng, lệch đường, đường mới, thang, sắp tới, đã tới), rung với câu cần làm ngay. Nút loa cạnh "Thoát" bật tắt, lưu lại. Cùng luật và cùng file âm thanh với app (`VoiceGuide.kt` bên app, `src/web/voice.js` bên web) |
+| N6 | Chỉ đường bằng camera | Nút máy ảnh cạnh nút loa. Bấm thì camera sau phủ toàn màn hình, một mũi tên xanh nằm trên sàn chỉ hướng cần đi. Góc mũi tên = hướng đoạn tuyến dưới chấm xanh (`lineHeading` của tracker) trừ hướng máy đang chỉ (cùng giá trị với hình nón quanh chấm xanh). Thẻ trên cùng là bước hiện tại và "`<m>` m nữa rẽ trái/phải" hoặc "Còn `<m>` m". Ở bước thang thì ẩn mũi tên, chỉ hiện thẻ. Đi lệch tuyến thì hiện "Bạn đang đi khác tuyến". Không mở được camera thì mũi tên vẫn chạy trên nền tối. Dưới cùng nhắc "Chú ý xung quanh khi đi". Nút X đóng, thoát dẫn đường thì tự đóng. Không dùng ARCore. Bản web: `src/web/ar.js` |
 
 App thêm: vị trí người dùng tự di chuyển trên bản đồ theo cảm biến (mục 7). Tới mốc thì có thể tự sang bước tiếp, nhưng vẫn giữ nút bấm tay.
 

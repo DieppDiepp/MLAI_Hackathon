@@ -299,3 +299,14 @@ input { font: inherit; }
   .panel.chatting { max-height: 64dvh; }
   .panel.chatting .brand { display: none; }
 }
+
+/* Camera arrow mode (ar.js): rear camera full screen, the arrow lies on the floor and turns to the way */
+.ar { position: fixed; inset: 0; z-index: 50; background: #202124; overflow: hidden; }
+.ar video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ar-card { position: absolute; left: 16px; right: 16px; top: calc(16px + env(safe-area-inset-top)); }
+.ar-arrow { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); perspective: 600px; }
+.ar-arrow .ms { display: block; font-size: 180px; color: var(--blue); filter: drop-shadow(0 6px 12px rgba(0,0,0,.45));
+  transform: rotateX(55deg) rotate(var(--rel, 0deg)); transition: transform .3s ease-out; }
+.ar-hint { position: absolute; left: 16px; right: 80px; bottom: calc(30px + env(safe-area-inset-bottom)); color: #fff; font-size: 14px; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.ar-close { position: absolute; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) { .ar-arrow .ms { transition: none; } }

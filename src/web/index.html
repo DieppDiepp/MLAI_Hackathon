@@ -44,6 +44,15 @@
       <div id="empty-card" class="map-chrome empty-card" hidden></div>
       <div id="map-status" class="map-status">Đang tải sơ đồ…</div>
     </main>
+
+    <!-- Camera arrow mode during directions (ar.js): rear camera full screen, one arrow pointing the way -->
+    <div id="ar" class="ar" hidden>
+      <video id="ar-video" autoplay muted playsinline></video>
+      <div id="ar-card" class="nav-banner ar-card"></div>
+      <div id="ar-arrow" class="ar-arrow"><span class="ms fill">navigation</span></div>
+      <div id="ar-hint" class="ar-hint"></div>
+      <button class="fab ar-close" data-action="ar-close" aria-label="Đóng camera"><span class="ms">close</span></button>
+    </div>
   </div>
   <script src="config.js"></script>
   <script src="names.js"></script>
@@ -52,6 +61,7 @@
   <script src="https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js"></script>
   <script src="gl.js"></script>
   <script src="assistant.js"></script>
+  <script src="ar.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
