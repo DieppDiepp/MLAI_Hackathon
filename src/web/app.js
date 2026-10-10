@@ -22,6 +22,7 @@ const S = {
   plan: null, steps: [], loading: false,
   sel: null,                // room tapped on the map: { floor, id }
   search: null,             // { field: 'from' | 'to', q }
+  chat: false,              // the assistant chat fills the panel (assistant.js)
   nav: false, step: 0,
   follow: false,            // directions: camera follows the dot, heading-up. A pan stops it, "recenter" resumes
   followZoom: FOLLOW.zoom,  // follow zoom as a multiple of the floor fit (pinch changes it)
@@ -607,10 +608,12 @@ function renderPanel() {
   el.lang.textContent = S.lang === 'vi' ? 'VI' : 'EN';
   el.hospital.textContent = S.hospital ? T(S.hospital.name, S.hospital.name_en) : '';
   el.panel.classList.toggle('full', !!S.search);
-  el.top.hidden = !!S.search || S.nav;
+  el.panel.classList.toggle('chatting', !!S.chat);
+  el.top.hidden = !!S.search || S.nav || S.chat;
   if (!el.top.hidden) el.top.innerHTML = routeFormHtml();
   setChromeVars();
   if (S.search) return renderSearch();
+  if (S.chat) { renderChat(); return liveSync(); } // chat can send the help request: keep the live link
 
   const html = [];
   if (S.sel) html.push(roomCardHtml());
@@ -640,7 +643,9 @@ function helpHtml() {
 
 function idleHtml() {
   return `<div class="hint">${esc(T('Chọn điểm đến ở ô phía trên. Hoặc mở một tầng, chạm vào phòng hoặc chỗ bạn đang đứng trên bản đồ.',
-    'Pick a destination in the box above. Or open a floor and tap a room or the spot where you stand.'))}</div>`;
+    'Pick a destination in the box above. Or open a floor and tap a room or the spot where you stand.'))}</div>
+    <button class="chat-promo" data-action="chat"><span class="chat-avatar"><span class="ms">assistant_navigation</span></span>
+      <span><b>${esc(T('Hỏi trợ lý', 'Ask the assistant'))}</b><small>${esc(T('“Chỗ chụp X-quang ở đâu?”', '“Where is the X-ray room?”'))}</small></span><span class="ms chat-promo-mic">mic</span></button>`;
 }
 
 // Elevator / stairs choice. Desktop: under From / To. Phones: in the bottom sheet, to keep the top bar short.
@@ -1117,6 +1122,8 @@ const actions = {
   }
 };
 
+Object.assign(actions, chatActions); // assistant chat actions, see assistant.js
+
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-action]');
   if (!b || b.disabled) return;
@@ -1141,6 +1148,7 @@ el.body.addEventListener('keydown', e => {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (S.search) actions['close-search']();
+  else if (S.chat) actions['close-chat']();
   else if (S.nav) actions['exit-nav']();
   else if (S.sel) actions['close-room']();
 });
