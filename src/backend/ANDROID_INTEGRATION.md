@@ -28,7 +28,6 @@ Mở bản web https://45-128-222-24.sslip.io trên điện thoại để xem v�
 | B1 | Xem tất cả tầng | Các tầng xếp chồng kiểu 3D. Kéo để xoay, chụm hai ngón hoặc lăn chuột để phóng to. Chạm một tầng để mở tầng đó |
 | B2 | Xem một tầng | Sơ đồ 2D của tầng. Kéo để di chuyển, chụm hai ngón để phóng to. Trên điện thoại dọc, sơ đồ xoay 90 độ cho vừa màn hình |
 | B3 | Thanh chọn tầng | Cột nút bên phải: một nút "tất cả tầng (3D)" và một nút cho mỗi tầng, tầng cao ở trên. Tầng nằm trên đường đi có chấm đánh dấu. Tầng chưa có bản đồ thì nút mờ |
-| B4 | Nhãn tầng đang xem | Tên tầng và dòng phụ, ví dụ "82 phòng · chạm phòng để xem". Đang dẫn đường khác tầng thì ghi "Đổi tầng tại `<tên thang>`" |
 | B5 | Tầng chưa có bản đồ | Hiện thẻ "`<Tầng>` chưa có sơ đồ", nút "Xem tất cả tầng" |
 | B6 | Nút căn giữa | Đưa bản đồ về khung vừa màn hình |
 | B7 | Vẽ đường đi | Vẽ `pts` trên từng tầng. Có chấm ở điểm đi và ghim ở điểm đến. Điểm đổi tầng có ghim ở ô thang |

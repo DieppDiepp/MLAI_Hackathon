@@ -141,9 +141,6 @@ input { font: inherit; }
 .result .tag { background: var(--chip); }
 
 /* ---------- map chrome ---------- */
-.view-chip { position: absolute; left: 16px; top: 16px; background: rgba(255,255,255,.95); border-radius: 14px; padding: 8px 14px; box-shadow: var(--shadow); max-width: calc(100% - 110px); z-index: 3; }
-.view-chip b { display: block; font-size: 14px; font-weight: 500; }
-.view-chip span { display: block; font-size: 12px; color: var(--muted); }
 .map-controls { position: absolute; right: 16px; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 3; }
 .rail { background: #fff; border-radius: 16px; box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
 .rail button { position: relative; width: 44px; height: 44px; border-radius: 12px; font-size: 15px; font-weight: 500; display: grid; place-items: center; color: var(--ink); }
@@ -216,7 +213,6 @@ input { font: inherit; }
   .topbar .route-field { height: 46px; }
   .topbar .route-rail { padding: 17px 0 13px; }
   .topbar .chips { padding: 0 4px; }
-  .view-chip { left: 12px; top: calc(12px + var(--top-h, 0px)); }
   .map-controls { right: 12px; top: calc(12px + var(--top-h, 0px)); max-height: calc(100dvh - var(--top-h, 0px) - var(--sheet-h, 0px) - 24px); }
   .rail { min-height: 0; overflow-y: auto; scrollbar-width: none; flex: 0 1 auto; }
   .map-controls .fab { flex: none; }

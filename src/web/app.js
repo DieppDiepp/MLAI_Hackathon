@@ -45,7 +45,7 @@ let animTimer = 0, routeSeq = 0, overlayQueued = false;
 const $ = id => document.getElementById(id);
 const el = {
   panel: $('panel'), body: $('panel-body'), map: $('map'), world: $('world'), overlay: $('overlay'),
-  lines: $('overlay-lines'), items: $('overlay-items'), chip: $('view-chip'), rail: $('rail'),
+  lines: $('overlay-lines'), items: $('overlay-items'), rail: $('rail'),
   empty: $('empty-card'), status: $('map-status'), lang: $('lang-btn'), hospital: $('hospital-name'),
   recenter: $('recenter-btn'), top: $('topbar'), canvas: $('gl-map')
 };
@@ -565,7 +565,7 @@ function patchItems(items) {
   for (const n of [...el.items.children]) if (!keep.has(n)) n.remove(); // duplicates of one html
 }
 
-// ---------------------------------------------------------------- map chrome (rail, view chip, empty card)
+// ---------------------------------------------------------------- map chrome (rail, empty card)
 function renderChrome() {
   const v = S.view;
   const btn = (key, inner, cls, label) => `<button class="${cls}" data-action="view" data-arg="${key}" aria-label="${esc(label)}">${inner}</button>`;
@@ -576,17 +576,6 @@ function renderChrome() {
     .join('');
 
   const cur = floorOf(v);
-  let title, sub;
-  if (v === 'all') {
-    title = T('Tất cả các tầng', 'All floors');
-    sub = S.nav && S.plan && S.plan.transfer
-      ? T('Đổi tầng tại ', 'Change floor at ') + roomName(roomOf(S.plan.transfer.a))
-      : T('Chạm một tầng để mở · kéo để xoay', 'Tap a floor to open · drag to rotate');
-  } else {
-    title = floorName(v);
-    sub = cur && cur.data ? T(`${cur.data.rooms.length} phòng · chạm phòng để xem`, `${cur.data.rooms.length} rooms · tap a room`) : T('Chưa có dữ liệu', 'No data yet');
-  }
-  el.chip.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
   // directions with the camera let go: the recenter button turns blue and means "follow me again"
   const resume = S.nav && !S.follow && v !== 'all';
   el.recenter.classList.toggle('resume', resume);
