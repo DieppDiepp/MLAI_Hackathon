@@ -1267,4 +1267,36 @@ const sheetObserver = new ResizeObserver(() => { setChromeVars(); if (isMobile()
 sheetObserver.observe(el.panel);
 sheetObserver.observe(el.top);
 
+// Phones: drag the bottom sheet by its handle or its brand row. The sheet follows the finger; on release it
+// snaps to collapsed (dragged down more than SHEET_SNAP_PX) or open (dragged up). Buttons in the brand row
+// still work: a drag only starts after SHEET_SLOP_PX of movement. A plain tap on the handle still toggles.
+const SHEET_SNAP_PX = 40, SHEET_SLOP_PX = 6, SHEET_MIN_PX = 76;
+let sheetDrag = null, sheetDragEnd = 0;
+el.panel.addEventListener('pointerdown', e => {
+  if (!isMobile() || el.panel.classList.contains('full') || !e.target.closest('.sheet-handle, .brand')) return;
+  sheetDrag = { id: e.pointerId, y: e.clientY, h: el.panel.offsetHeight, moved: false };
+});
+window.addEventListener('pointermove', e => {
+  if (!sheetDrag || e.pointerId !== sheetDrag.id) return;
+  const dy = e.clientY - sheetDrag.y;
+  if (!sheetDrag.moved && Math.abs(dy) < SHEET_SLOP_PX) return;
+  sheetDrag.moved = true;
+  el.panel.style.transition = 'none';
+  el.panel.style.maxHeight = `${Math.max(SHEET_MIN_PX, Math.min(innerHeight * 0.9, sheetDrag.h - dy))}px`;
+});
+const endSheetDrag = e => {
+  if (!sheetDrag || e.pointerId !== sheetDrag.id) return;
+  const { moved, y } = sheetDrag, dy = e.clientY - y;
+  sheetDrag = null;
+  if (!moved) return;
+  sheetDragEnd = Date.now(); // the click that follows a drag must not toggle the sheet back
+  el.panel.style.transition = el.panel.style.maxHeight = '';
+  if (dy > SHEET_SNAP_PX) el.panel.classList.add('collapsed');
+  else if (dy < -SHEET_SNAP_PX) el.panel.classList.remove('collapsed');
+};
+window.addEventListener('pointerup', endSheetDrag);
+window.addEventListener('pointercancel', endSheetDrag);
+// a drag that ends on a button of the brand row (language, assistant) must not press it
+el.panel.addEventListener('click', e => { if (Date.now() - sheetDragEnd < 300) { e.stopPropagation(); e.preventDefault(); } }, true);
+
 loadFloors();
