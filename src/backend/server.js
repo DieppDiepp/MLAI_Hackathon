@@ -10,8 +10,9 @@ const { pxPerM, polylineMeters } = require('./scale');
 const { createRooms } = require('./rooms');
 const positioning = require('./positioning');
 const { createChat } = require('./chat');
+const { createTts } = require('./tts');
 
-// Secrets (GEMINI_API_KEY) from src/backend/.env when it exists; never committed.
+// Secrets (OPENAI_API_KEY) from src/backend/.env when it exists; never committed.
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* no .env: use the real environment */ }
 
 const PORT = process.env.PORT || 3000;
@@ -115,9 +116,25 @@ app.put('/api/rooms/:floor/:id/name', express.json({ limit: '4kb' }), (req, res)
   sendRoom(res, rooms.rename(req.params.floor, Number(req.params.id), req.body)));
 app.delete('/api/rooms/:floor/:id/name', (req, res) => sendRoom(res, rooms.reset(req.params.floor, Number(req.params.id))));
 
-// POST /api/chat: the hospital assistant (Gemini), see chat.js.
-const chat = createChat({ floors: FLOORS, router, scaleOf, hospital: HOSPITAL });
-app.post('/api/chat', express.json({ limit: '16kb' }), (req, res) => chat.handle(req, res));
+// POST /api/chat: the hospital assistant (OpenAI, llm.js), see chat.js.
+// Notice boards for info questions: every data/info/*.md (title from its front matter, text after it).
+const INFO_DIR = path.join(DATA_DIR, 'info');
+const BOARDS = (fs.existsSync(INFO_DIR) ? fs.readdirSync(INFO_DIR) : []).filter(f => f.endsWith('.md')).map(f => {
+  const md = fs.readFileSync(path.join(INFO_DIR, f), 'utf8').replace(/\r\n/g, '\n');
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(md);
+  const title = front && /^title:\s*(.+)$/m.exec(front[1]);
+  return { title: title ? title[1].trim() : f.slice(0, -3), text: (front ? md.slice(front[0].length) : md).trim() };
+});
+// Simulated queues for the visit plan from a service slip photo (assumptions, see the file's note).
+const QUEUE = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'queue_sim.json'), 'utf8'));
+const chat = createChat({ floors: FLOORS, router, scaleOf, hospital: HOSPITAL, boards: BOARDS, queue: QUEUE,
+  walk: { speedMps: WALK_SPEED_MPS, floorChangeSec: FLOOR_CHANGE_SEC } });
+// 8 MB: up to 4 slip photos, already shrunk by the web app
+app.post('/api/chat', express.json({ limit: '8mb' }), (req, res) => chat.handle(req, res));
+
+// POST /api/tts: the assistant's reply read aloud (OpenAI text-to-speech, female voice), see tts.js.
+const tts = createTts();
+app.post('/api/tts', express.json({ limit: '8kb' }), (req, res) => tts.handle(req, res));
 
 const server = app.listen(PORT, () => console.log(`Lối Khám backend: http://localhost:${PORT}  ·  WebSocket: ws://localhost:${PORT}/live, /api/ronin`));
 attachLive(server);

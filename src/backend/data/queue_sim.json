@@ -1,0 +1,13 @@
+{
+  "note": "SIMULATED queues for the demo: the hospital queue system is not connected yet. Every number here is an assumption, not a measurement. Rooms are matched to a kind by the first keyword found in their name (accents ignored). waiting = [min, max] people in the queue; perPatientMin = minutes per person ahead of you; serviceMin = minutes of your own visit; resultMin = minutes after your visit until the result is ready.",
+  "kinds": [
+    { "kind": "cashier", "match": ["thu ngan"], "label": "Thu ngân", "label_en": "Cashier", "waiting": [1, 8], "perPatientMin": 2, "serviceMin": 3, "resultMin": 0 },
+    { "kind": "lab", "match": ["lay mau", "xet nghiem"], "label": "Lấy mẫu xét nghiệm", "label_en": "Sample collection", "waiting": [1, 10], "perPatientMin": 3, "serviceMin": 5, "resultMin": 60 },
+    { "kind": "ultrasound", "match": ["sieu am"], "label": "Siêu âm", "label_en": "Ultrasound", "waiting": [0, 6], "perPatientMin": 8, "serviceMin": 15, "resultMin": 15 },
+    { "kind": "xray", "match": ["x-quang", "x quang", "xquang"], "label": "X-quang", "label_en": "X-ray", "waiting": [0, 5], "perPatientMin": 5, "serviceMin": 5, "resultMin": 30 },
+    { "kind": "ct_mri", "match": ["ct", "mri", "cong huong tu", "cat lop"], "label": "CT, MRI", "label_en": "CT, MRI", "waiting": [0, 4], "perPatientMin": 15, "serviceMin": 20, "resultMin": 60 },
+    { "kind": "endoscopy", "match": ["noi soi"], "label": "Nội soi", "label_en": "Endoscopy", "waiting": [0, 4], "perPatientMin": 15, "serviceMin": 20, "resultMin": 30 },
+    { "kind": "ecg", "match": ["dien tim", "ecg"], "label": "Điện tim", "label_en": "ECG", "waiting": [0, 4], "perPatientMin": 5, "serviceMin": 10, "resultMin": 0 },
+    { "kind": "other", "match": [], "label": "Dịch vụ", "label_en": "Service", "waiting": [0, 5], "perPatientMin": 5, "serviceMin": 10, "resultMin": 30 }
+  ]
+}
