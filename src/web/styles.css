@@ -382,3 +382,7 @@ a.site:hover { background: var(--chip); }
 .ar-hint { position: absolute; left: 16px; right: 80px; bottom: calc(30px + env(safe-area-inset-bottom)); color: #fff; font-size: 14px; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 .ar-close { position: absolute; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .ar-arrow .ms { transition: none; } }
+
+#demo-flag, .twin-note { color: #734000; background: #ffefcc; font-size: 12px; padding: 4px 8px; border-radius: 8px; }
+.twin-note { margin: 8px 0; line-height: 1.5; }
+.twin-note summary { cursor: pointer; font-weight: 600; }

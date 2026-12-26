@@ -29,7 +29,7 @@ const SCHEMA = {
   properties: {
     reply: { type: 'string', description: 'Short answer shown and read aloud to the user, 1-2 sentences.' },
     action: { type: 'string', enum: ['none', 'route', 'help'] },
-    target: { type: ['string', 'null'], description: 'Room id from the catalog, like "tang-3:4". Only when action is route, else null.' },
+    target: { type: ['string', 'null'], description: 'Room id from the catalog, like "g1:54". Only when action is route, else null.' },
     nearest: { type: ['boolean', 'null'], description: 'True when any room with that name will do (toilet, elevator...): the server picks the closest one.' }
   },
   required: ['reply', 'action', 'target', 'nearest'],
@@ -99,7 +99,7 @@ function createChat({ floors, router, scaleOf, hospital, boards = [], queue = { 
       '',
       'This question is about hospital information. Answer from the notice boards below first and quote times, numbers and rules exactly; set source to the title of the board you used.',
       'The boards only cover opening hours of the clinics, visiting hours, hospital rules and patient rights.',
-      `For anything else (insurance, prices, phone numbers, services, doctors, test result times...) you MUST call web_search before answering (prefer the official site hoanmy.com, about ${hospital.name_en}), and set source to null. If the web and a board disagree, trust the board.`,
+      `For anything else (insurance, prices, phone numbers, services, doctors, test result times...) you MUST call web_search before answering (prefer the official hospital site for ${hospital.name_en}), and set source to null. If the web and a board disagree, trust the board.`,
       'If you still cannot find it, say so and suggest the registration desk. Up to 3 short sentences, plain text: no markdown, no links or URLs (the app shows the sources).',
       'If the user also wants to go somewhere, also set action "route" as above.',
       '',

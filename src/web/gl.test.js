@@ -19,4 +19,12 @@ const mesh = MapGL.floorMesh({ data: { rooms } }, [0, 0, 30, 10]);
 assert.strictEqual(mesh.length % (MapGL.STRIDE * 3), 0);
 const ids = new Set(mesh.filter((_, i) => i % MapGL.STRIDE === 9));
 assert.ok(ids.has(0) && ids.has(1) && ids.has(-2));
+
+// The tower must also render when the CDN triangulator is unavailable.
+delete global.earcut;
+for (const f of require('../backend/data/thap-b.json').floors) {
+  const detail = MapGL.floorMesh(f, f.data.frame);
+  assert.ok(detail.length > 0 && detail.every(Number.isFinite));
+  assert.strictEqual(detail.length % (MapGL.STRIDE * 3), 0);
+}
 console.log('gl.test.js ok');

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRouter } = require('./routing');
 
-const load = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'data', f), 'utf8'));
+const load = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'hoanmy', f), 'utf8'));
 const router = createRouter([
   { id: 'tang-1', data: load('tang-1.json') },
   { id: 'tang-2', data: load('tang-2.json') },
@@ -121,7 +121,7 @@ test('start right next to a wall: line starts at the spot, gets RADIUS off withi
 });
 
 test('every room on every floor is still reachable, and no drawn line crosses a wall', () => {
-  const files = fs.readdirSync(path.join(__dirname, 'data')).filter(f => /^tang-.*\.json$/.test(f));
+  const files = fs.readdirSync(path.join(__dirname, 'fixtures', 'hoanmy')).filter(f => /^tang-.*\.json$/.test(f));
   for (const file of files) {
     const data = load(file), r = createRouter([{ id: 'f', data }]);
     const hub = Math.max(0, data.rooms.findIndex(x => x.link));

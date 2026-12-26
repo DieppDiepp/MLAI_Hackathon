@@ -62,6 +62,7 @@ function chatLogHtml() {
   if (!Chat.log.length) items.push(`<div class="msg bot">${avatar}<div class="msg-body">
       <p><b>${esc(T('Chào bạn, mình là trợ lý Lối Khám.', 'Hi, I am the Lối Khám assistant.'))}</b> ${esc(T('Hỏi đường, hỏi giờ khám, nội quy, hoặc chụp phiếu chỉ định để mình xếp lộ trình. Nói hoặc gõ đều được.', 'Ask the way, opening hours, rules, or take a photo of your service slip and I will plan your visit. Speak or type.'))}</p>
       <div class="chips wrap"><button class="chip" data-action="chat-photo"><span class="ms sm">photo_camera</span>${esc(T('Chụp phiếu chỉ định', 'Photo of a service slip'))}</button>${[
+        [T("Dãy siêu âm", "Ultrasound"), "radiology", T("Dãy siêu âm ở đâu?", "Where is ultrasound?")],
         [T('Chụp X-quang', 'X-ray'), 'radiology', T('Chỗ chụp X-quang ở đâu?', 'Where is the X-ray room?')],
         [T('Nhà vệ sinh gần nhất', 'Nearest toilet'), 'wc', T('Nhà vệ sinh gần nhất ở đâu?', 'Where is the nearest toilet?')],
         [T('Giờ thăm bệnh', 'Visiting hours'), 'schedule', T('Giờ thăm bệnh là mấy giờ?', 'What are the visiting hours?')],
@@ -130,7 +131,7 @@ function chatCardHtml(m, i) {
   }
   if (a.type === 'plan') return planCardHtml(a, i);
   const r = roomOf(a.to), current = sameTarget(S.to, a.to), p = current && S.plan && !S.plan.error ? S.plan : null;
-  const levels = p ? floorOf(a.to.floor).level - floorOf(p.segments[0].floor).level : 0;
+  const levels = p?.transfer ? Math.sign(floorOf(a.to.floor).level - floorOf(p.segments[0].floor).level) : 0;
   const stat = (b, s, cls = '') => `<div class="cc-stat"><b class="${cls}">${esc(b)}</b><span>${esc(s)}</span></div>`;
   return `<div class="chat-card">
       <div class="cc-row"><div class="swatch" style="background:${esc((r && r.color) || '#90a4ae')}"><span class="ms">${roomIcon(r)}</span></div>
@@ -138,6 +139,7 @@ function chatCardHtml(m, i) {
       ${p ? `<div class="cc-stats">${stat(`${p.minutes} ${T('phút', 'min')}`, T('đi bộ', 'walk'), 'green')}${stat(`${p.meters} m`, T('quãng đường', 'distance'))}${
         stat(levels ? `${levels > 0 ? '+' : ''}${levels} ${T('tầng', levels * levels > 1 ? 'floors' : 'floor')}` : T('Cùng tầng', 'Same floor'), p.transfer ? (roomOf(p.transfer.a).kind === 'elevator' ? T('thang máy', 'elevator') : T('thang bộ', 'stairs')) : T('không đổi tầng', 'no floor change'))}</div>`
         : current && S.loading ? `<div class="loading-row"><div class="spinner"></div>${esc(T('Đang vẽ đường…', 'Drawing the route…'))}</div>` : ''}
+      ${p?.gaps?.length ? routeWarnings(p) : ""}
       <div class="btn-row">${p
         ? `<button class="btn btn-primary" data-action="chat-nav"><span class="ms fill md">navigation</span>${esc(T('Dẫn tôi đi', 'Take me there'))}</button>`
         : current ? '' : `<button class="btn btn-outline" data-action="chat-route" data-arg="${i}"><span class="ms md">directions</span>${esc(T('Chỉ đường lại', 'Show route again'))}</button>`}
@@ -211,6 +213,20 @@ async function chatSend(text) {
   // The answer bubble exists from the start: it shows the working steps until the answer arrives.
   const m = { role: 'model', text: '', steps: [], pending: true };
   Chat.log.push(m);
+  // A unique map label can be looked up without sending anything to a model.
+  if (!photos.length && S.lang==='vi') {
+    const key = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ').trim();
+    const term = key(text).replace(/^(chi duong den |dan toi den |cho toi hoi )/,'').replace(/ (o dau|nam o dau|o tang nao)$/,'');
+    const hits = S.floors.flatMap(f=>f.data.rooms.filter(r=>[r.name,r.name.split(',')[0]].some(n=>key(n)===term)).map(r=>({floor:f.id,id:r.id})));
+    if (hits.length===1 && term.length>=3) {
+      const to=hits[0], place=roomName(roomOf(to));
+      Object.assign(m,{pending:false,at:Date.now(),text:place+' ở '+floorName(to.floor).toLowerCase()+', Tháp B. Bạn xem vị trí trên bản đồ nhé.', action:{type:'route',to}});
+      Chat.busy=false;
+      chatRun(m.action);
+      renderChat();
+      return;
+    }
+  }
   renderChat();
   const redraw = () => { if (S.chat) renderChat(); };
   let res;
@@ -273,7 +289,7 @@ function chatRun(a) {
   if (!S.from || sameTarget(S.from, a.to)) S.from = sameTarget(DEFAULT_FROM, a.to) ? null : DEFAULT_FROM;
   // the map flies to the answer: the 3D stack when the route changes floor, else the destination floor
   updateRoute(false).then(() => {
-    if (sameTarget(S.to, a.to) && S.plan && !S.plan.error) go(S.plan.transfer ? 'all' : a.to.floor);
+    if (sameTarget(S.to, a.to) && S.plan && !S.plan.error) go(a.to.floor);
   });
 }
 

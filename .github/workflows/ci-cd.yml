@@ -29,7 +29,7 @@ jobs:
           node-version: 20
       - name: Test backend
         working-directory: src/backend
-        run: npm ci && npm test
+        run: npm ci && npm test && node --test ../web/*.test.js
 
   deploy:
     needs: ci
@@ -60,4 +60,5 @@ jobs:
             pkill -f "^node server.js" || true         # ^ = only the server itself, not this shell
             PORT=3100 nohup node server.js < /dev/null > "$HOME/loikham-backend.log" 2>&1 &
             sleep 3
-            curl -fsS http://localhost:3100/api/floors > /dev/null && echo "deploy ok"
+            curl -fsS http://localhost:3100/api/floors | node -e "const f=JSON.parse(require('fs').readFileSync(0)); if(f.hospital.id!=='thap-b') process.exit(1)"
+            curl -fsS "http://localhost:3100/api/route?from=g1:54&to=ham:6" | node -e "const r=JSON.parse(require('fs').readFileSync(0)); if(!r.transfer?.inferred || r.segments.length!==2) process.exit(1)"

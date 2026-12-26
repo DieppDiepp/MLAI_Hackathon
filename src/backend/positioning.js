@@ -5,9 +5,8 @@ const PDR = require('../web/pdr.js');
 const { CHUNK_S } = require('./ronin');
 
 module.exports = {
-  // compass reading (degrees) when facing the TOP of the floor plans; all floors share one frame (tang-2).
-  // Measured at Hoan My Thu Duc on 2026-10-03.
-  plan_north_deg: 300,
+  // Demo orientation only. Survey a compass anchor before enabling real-world guidance.
+  plan_north_deg: 0, calibrated: false,
   // starting step length factor: step = step_k * (acceleration swing)^0.25 metres, then learned per user
   step_k: 0.45,
   // off the route: ask a new route after every_m metres off it, or after pause_ms without a step;

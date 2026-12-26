@@ -26,7 +26,7 @@ const SLIP_SCHEMA = {
           place: { type: 'string', description: 'The place group row exactly as printed, e.g. "Khu siêu âm CĐHA - Tầng 1".' },
           services: { type: 'array', items: { type: 'string' }, description: 'Service lines of this group exactly as printed.' },
           paid: { type: 'boolean', description: 'True when the slip of this group has a "Đã thu tiền" (paid) stamp.' },
-          target: { type: ['string', 'null'], description: 'Room id from the catalog where this group is done, like "tang-1:89", or null.' }
+          target: { type: ['string', 'null'], description: 'Room id from the catalog where this group is done, like "ham:6", or null.' }
         }
       }
     },

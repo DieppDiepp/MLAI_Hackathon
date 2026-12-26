@@ -4,8 +4,7 @@
 // Batch rendering: each floor is ONE vertex buffer built once (plate, slab, room tops, walls, outlines)
 // and drawn with ONE draw call. Selection highlight, on-route border and fades are shader uniforms,
 // so tapping a room or changing the route never rebuilds the floor geometry.
-// Needs earcut (polygon triangulation, loaded from CDN in index.html). No WebGL or no earcut -> null,
-// and app.js keeps the CSS 3D + SVG renderer.
+// Tower B uses rectangles and can render without earcut. Other polygons use the CDN triangulator.
 'use strict';
 
 const MapGL = (() => {
@@ -57,7 +56,7 @@ const MapGL = (() => {
         // chevrons flowing toward the destination: a V across the ribbon, tip pointing ahead, moving with time
         float f = fract((vDist + abs(vInfo.y) * 7.0) / 26.0 - uTime * 1.4);
         float chev = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.22, 0.30, f));
-        if (abs(vInfo.y) < 0.8) c.rgb = mix(c.rgb, vec3(1.0), chev * 0.85);
+        if (abs(vInfo.y) < 0.8) c.rgb = mix(c.rgb, vec3(1.0), chev * 0.28);
       } else {
         // beam: bright at the floor, fading up, slow pulse, soft sides
         float h = vInfo.y, side = 1.0 - abs(vInfo.x);
@@ -75,7 +74,7 @@ const MapGL = (() => {
   // ---- geometry builders: push triangles into a flat float array
   function vert(out, x, y, z, ox, oy, col, ix, iy, dist = 0) { out.push(x, y, z, ox, oy, col[0], col[1], col[2], col[3], ix, iy, dist); }
   function poly(out, pts, z, col, id) {
-    const flat = pts.flat(), tri = earcut(flat);
+    const flat = pts.flat(), tri = pts.length === 4 && typeof earcut !== "function" ? [0,1,2,0,2,3] : earcut(flat);
     for (const i of tri) vert(out, flat[2 * i], flat[2 * i + 1], z, 0, 0, col, id, 0);
   }
   // vertical walls along a closed ring, lit by a fixed light so the 4 sides read as a solid block
@@ -130,6 +129,24 @@ const MapGL = (() => {
       ribbon(out, r, 0.5, 1, hex('#9aa0a6'), -1, true);
       return out;
     }
+    if (f.data.relief) {
+      // The surveyed footprint replaces the legacy rectangular plate.
+      for (const [id, room] of f.data.rooms.entries()) {
+        const ring = room.polygon, color = hex(room.color);
+        walls(out,ring,-SLAB,0,hex('#99b3bc'),-1);
+        poly(out,ring,0,color,id);
+        ribbon(out,ring,0.3,0.65,shade(color,0.86),-1,true);
+      }
+      for (const [x,y,u,v,h,tint] of f.data.relief) {
+        const ring = rect([x,y,u,v]), color = hex(tint);
+        const shadow = rect([x+3,y+4,u+5,v+6]);
+        poly(out,shadow,0.6,hex('#244b5b',0.18),-1);
+        walls(out,ring,0,h,color,-1);
+        poly(out,ring,h,color,-1);
+        ribbon(out,ring,h+0.2,0.36,shade(color,0.79),-1,true);
+      }
+      return out;
+    }
     const slab = hex('#dfe3e8');
     poly(out, r, -SLAB, slab, -1);
     walls(out, r, -SLAB, 0, slab, -1);
@@ -145,7 +162,6 @@ const MapGL = (() => {
   }
 
   function create(canvas) {
-    if (typeof earcut !== 'function') return null;
     const gl = canvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
     if (!gl) return null;
     const sh = (type, src) => {
@@ -198,14 +214,14 @@ const MapGL = (() => {
       },
       // route: { segments: [{ floor, pts }], beams: [{ floor, at }] } or null. Rebuilt only when the route changes.
       setRoute(r) {
-        Object.values(route).forEach(m => { free(m.line); free(m.beams); });
+        Object.values(route).forEach(m => { free(m.casing); free(m.line); free(m.beams); });
         route = {};
         if (!r) return;
         for (const s of r.segments) {
           const out = [];
-          ribbon(out, s.pts, 1.5, 7, [1, 1, 1, 1], -1, false, false);             // white casing
+          ribbon(out, s.pts, 1.5, 7.5, [1, 1, 1, 1], -1, false, false);             // white casing
           const line = [];
-          ribbon(line, s.pts, 2, 4.5, hex('#1a73e8'), -1, false, true);         // blue line with flow
+          ribbon(line, s.pts, 2, 4.8, hex('#1a73e8'), -1, false, true);         // blue line with flow
           route[s.floor] = { casing: upload(out), line: upload(line) };
         }
         for (const b of r.beams) {
@@ -240,7 +256,9 @@ const MapGL = (() => {
           draw(f.mesh, 0);
           const r = route[f.id];
           if (!r) return;
+          gl.disable(gl.DEPTH_TEST);
           draw(r.casing, 1); draw(r.line, 1);
+          gl.enable(gl.DEPTH_TEST);
           gl.depthMask(false);
           if (xray) { // the route behind a room block shows through, faint
             gl.disable(gl.DEPTH_TEST);

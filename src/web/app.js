@@ -9,10 +9,9 @@ const DUR = 900;            // 3D <-> 2D transition length, ms
 const EASE = 'cubic-bezier(.6,0,.2,1)';
 const PAD = 18;             // floor plate margin around the drawing
 const ISO = { tilt: 56, spin: -32 };
-const DEFAULT_FROM = { floor: 'tang-2', id: 40 };   // "Quầy đăng ký khám" (registration desk)
-const DEFAULT_TO = { floor: 'tang-3', id: 1 };   // "Phòng cách ly" (isolation room, top left)
+let DEFAULT_FROM = null, DEFAULT_TO = null;
 // Heading-up camera during directions, like Google Maps: the route ahead points up the screen.
-const FOLLOW = { tilt: 52, zoom: 2.4, dotY: 0.7, ms: 300 }; // tilt (deg), zoom x fit, dot height (0 top, 1 bottom), smoothing time
+const FOLLOW = { tilt: 33, zoom: 2.7, dotY: 0.7, ms: 300 }; // tilt (deg), zoom x fit, dot height (0 top, 1 bottom), smoothing time
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -118,6 +117,8 @@ async function loadFloors() {
   try {
     const res = await api(API_BASE + '/api/floors');
     S.hospital = res.hospital;
+    S.from = DEFAULT_FROM = res.hospital.from;
+    S.to = DEFAULT_TO = res.hospital.to;
     initPositioning(res.positioning);
     S.floors = res.floors.sort((a, b) => a.level - b.level);
     const first = S.floors.find(f => f.data);
@@ -153,7 +154,7 @@ async function updateRoute(focus = true, keepNav = false) {
   S.steps = buildSteps();
   if (keepNav) { S.nav = !S.plan.error; S.step = 0; if (S.nav) pdrStart('rerouted'); }
   renderAll();
-  if (focus && S.plan && !S.plan.error) go(S.plan.segments[0].floor); // start floor in 2D, never an automatic 3D
+  if ((focus || (!S.userMoved && isMobile())) && S.plan && !S.plan.error && !keepNav) go(S.plan.segments[0].floor); // start floor in 2D, never an automatic 3D
 }
 
 // Route from the server -> 1 step (same floor) or 3 steps (walk, change floor, walk).
@@ -210,7 +211,7 @@ function project(p, z, cam = S.cam) {
 }
 function insets() {
   const bottom = isMobile() && !el.panel.classList.contains('full') ? el.panel.offsetHeight + 12 : 20;
-  return { top: 84 + topHeight(), bottom, left: 20, right: 76 };
+  return { top: S.nav ? 98 : 42 + topHeight(), bottom, left: 16, right: isMobile() ? 52 : 74 };
 }
 // Phones: the From / To bar floats over the top of the map; the map chrome and the camera start below it.
 const topHeight = () => (isMobile() && !el.top.hidden ? el.top.offsetHeight + 8 : 0);
@@ -230,8 +231,19 @@ function camFor(view) {
     tilt = S.iso.tilt; spin = S.iso.spin;
     S.floors.forEach((f, i) => corners(frameOf(f)).forEach(p => pts.push(proj1(p[0], p[1], zOf(i, 'all'), tilt, spin))));
   } else {
-    tilt = 0; spin = h > w ? 90 : 0;
+    tilt = GL ? 34 : 0; spin = GL ? (h>w ? -70 : -10) : (h>w ? 90 : 0);
     corners(frameOf(floorOf(view))).forEach(p => pts.push(proj1(p[0], p[1], 0, tilt, spin)));
+  }
+  const segment = S.plan?.segments?.find(s=>s.floor===view);
+  if (segment && isMobile()) {
+    if (S.nav) {
+      const a = segment.pts[0], b = segment.pts.at(-1);
+      spin = -Math.atan2(b[0]-a[0],a[1]-b[1])*180/Math.PI;
+    }
+    pts.length = 0;
+    for (const [x,y] of segment.pts)
+      for (const dx of [-135,135]) for (const dy of [-140,140])
+        pts.push(proj1(x+dx,y+dy,0,tilt,spin));
   }
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
@@ -246,6 +258,7 @@ function go(view, animate = true) {
   S.view = view;
   S.cam = camFor(view);
   S.fit = S.cam.s;
+  if (isMobile() && S.nav) S.followZoom = 1.25;
   S.userMoved = false;
   S.anim = animate;
   clearTimeout(animTimer);
@@ -261,6 +274,7 @@ function go(view, animate = true) {
 const following = () => S.nav && S.follow && S.view !== 'all';
 
 function followTarget() {
+  if (isMobile() && S.walked.n === 0) return null;
   if (!following() || S.anim || !S.pdr || !S.cam) return null;
   const me = userPos();
   if (!me || me.floor !== S.view) return null;
@@ -451,14 +465,14 @@ function renderOverlay() {
   const zf = id => zOf(S.floors.findIndex(f => f.id === id), S.view);
   const P = (p, z) => project(p, z);
   const items = [], lines = []; // items: [html without position, left px, top px]
-  const zRoom = GL ? GL.ROOM_H : 0; // room labels sit on the WebGL room blocks
+  const zRoom = floorOf(S.view)?.data?.relief ? 0 : GL?.ROOM_H || 0;
 
   if (is3d) {
     // floor tags at the left-most corner of each plate
     for (const f of S.floors) {
       const lm = corners(frameOf(f)).map(p => P(p, zf(f.id))).reduce((a, b) => (a[0] < b[0] ? a : b));
       const cls = ['floor-tag', onRoute(f.id) ? 'on-route' : '', f.data ? '' : 'todo'].join(' ');
-      const text = f.data ? T(`${f.data.rooms.length} phòng`, `${f.data.rooms.length} rooms`) : T('Chưa có sơ đồ', 'No map yet');
+      const text = f.data?.relief ? floorName(f.id) : f.data ? T(`${f.data.rooms.length} phòng`, `${f.data.rooms.length} rooms`) : T('Chưa có sơ đồ', 'No map yet');
       items.push([`<div class="${cls}" data-floor="${f.id}"><i>${esc(f.short || f.level)}</i>${esc(text)}</div>`, Math.max(8, lm[0] - 4), lm[1] - 10]);
     }
     // dashed lines between matching stairs/elevators of neighbouring floors
@@ -504,7 +518,16 @@ function renderOverlay() {
     const q = P([S.sel.x, S.sel.y], zf(S.sel.floor)); items.push(['<span class="ms fill pin-end" style="color:var(--blue)">location_on</span>', q[0], q[1]]);
   }
 
-  if (!is3d) {
+  if (!is3d && floorOf(S.view)?.data?.relief) {
+    const f = floorOf(S.view);
+    const priority = new Map();
+    if (S.to?.floor===f.id) priority.set(S.to.id,'destination');
+    if (S.from?.floor===f.id) priority.set(S.from.id,'origin');
+    if (S.sel?.floor===f.id) priority.set(S.sel.id,'origin');
+    const occupied=items.map(([,x,y])=>[x,y,32,42]);
+    for (const pt of landmarks(f,q=>P(q,0),w,h,priority,occupied,S.lang))
+      items.push([landmarkTag(pt,esc),pt.x,pt.y]);
+  } else if (!is3d) {
     const f = floorOf(S.view);
     if (f && f.data) {
       // font grows a little with zoom; a label is drawn only if it fits inside its room
@@ -568,6 +591,7 @@ function patchItems(items) {
 // ---------------------------------------------------------------- map chrome (rail, empty card)
 function renderChrome() {
   const v = S.view;
+  $('floor-badge').textContent = (v === 'all' ? T('Tất cả tầng','All levels') : floorName(v)) + ' · ' + T('Mô phỏng','Demo');
   const btn = (key, inner, cls, label) => `<button class="${cls}" data-action="view" data-arg="${key}" aria-label="${esc(label)}">${inner}</button>`;
   el.rail.innerHTML = [btn('all', '<span class="ms">view_in_ar</span>', v === 'all' ? 'on' : '', T('Tất cả tầng (3D)', 'All floors (3D)'))]
     .concat([...S.floors].reverse().map(f => btn(f.id,
@@ -595,7 +619,9 @@ function renderChrome() {
 // ---------------------------------------------------------------- panel
 function renderPanel() {
   el.lang.textContent = S.lang === 'vi' ? 'VI' : 'EN';
+  document.getElementById('demo-flag').textContent = T('Mô phỏng', 'Demo');
   el.hospital.textContent = S.hospital ? T(S.hospital.name, S.hospital.name_en) : '';
+  document.body.classList.toggle('guiding', S.nav && !S.chat && !S.search);
   el.panel.classList.toggle('full', !!S.search);
   el.panel.classList.toggle('chatting', !!S.chat);
   el.top.hidden = !!S.search || S.nav || S.chat;
@@ -659,6 +685,20 @@ function routeFormHtml() {
     ${S.to && !isMobile() ? prefChipsHtml() : ''}`;
 }
 
+function routeWarnings(p) {
+  const gaps = p.gaps || [];
+  const note = T('Khoảng cách ước tính. Chưa kiểm chứng thực địa.', 'Estimated distances. Not field verified.');
+  if (!gaps.length) return '<div class="twin-note">' + note + '</div>';
+  const items = gaps.map(g => {
+    if (g.link) return T('Thang bộ B giữa tầng 1 và tầng hầm', 'Stairs B between ground floor and basement');
+    const rooms = floorOf(g.floor).data.rooms;
+    const label = id => roomName(rooms.find(r => r.zoneId === id));
+    return floorName(g.floor) + ' · ' + label(g.from) + ' → ' + label(g.to);
+  });
+  return '<details class="twin-note"><summary>' + gaps.length + T(' lối nối suy luận', ' inferred links')
+    + '</summary>' + items.map(item => '<div>' + esc(item) + '</div>').join('') + note + '</details>';
+}
+
 function routeHtml() {
   let result = '';
   const p = S.plan;
@@ -673,6 +713,7 @@ function routeHtml() {
   } else if (p) {
     const via = p.transfer ? T('qua ', 'via ') + roomName(roomOf(p.transfer.a)) : T('cùng tầng', 'same floor');
     result = `<div class="summary"><b>${p.minutes} ${esc(T('phút', 'min'))}</b><span>${p.meters} m · ${esc(via)}</span></div>
+      ${routeWarnings(p)}
       <button class="btn btn-primary" data-action="start-nav"><span class="ms fill md">navigation</span>${esc(T('Bắt đầu chỉ đường', 'Start directions'))}</button>
       <div class="section-label">${esc(T('Các bước', 'Steps'))}</div>
       ${stepsHtml(-1)}`;
@@ -696,10 +737,11 @@ function roomCardHtml() {
       <div class="room-head">
         <div class="swatch" style="background:${spot ? 'var(--blue)' : esc(r.color || '#90a4ae')}"></div>
         <div class="room-title"><b>${esc(title)}</b>${alt ? `<span>${esc(alt)}</span>` : ''}
-          <div class="tags"><span class="tag">${esc(floorName(S.sel.floor))}</span>${isShaft(r) ? `<span class="tag green">${esc(T('Nối các tầng', 'Connects floors'))}</span>` : ''}</div>
+          <div class="tags"><span class="tag">${esc(floorName(S.sel.floor))}</span>${isShaft(r) ? `<span class="tag green">${esc(T('Nối tầng suy luận', 'Inferred transfer'))}</span>` : ''}</div>
         </div>
         <button class="icon-btn" data-action="close-room" aria-label="${esc(T('Đóng', 'Close'))}"><span class="ms md">close</span></button>
       </div>
+      ${r?.alerts?.length ? '<div class="twin-note">' + r.alerts.map(a => esc(a.message)).join("<br>") + "</div>" : ""}
       <div class="btn-row">${spot
         ? `<button class="btn btn-primary" data-action="route-from-room"><span class="ms md">my_location</span>${esc(T('Tôi đang ở đây', 'I am here'))}</button>
            <button class="btn btn-outline" data-action="route-to-room"><span class="ms md">directions</span>${esc(T('Đến đây', 'Go here'))}</button>`
@@ -857,7 +899,7 @@ function userPos() {
 }
 const offRoute = () => !!(S.nav && S.pdr && S.pdr.state().offRoute);
 // Corridor = inside the floor frame and outside every room.
-const walkable = (id, p) => insideFrame(id, p) && !floorOf(id).data.rooms.some(r => insidePolygon(r.polygon, p[0], p[1]));
+const walkable = (id, p) => insideFrame(id, p) && floorOf(id).data.rooms.some(r => insidePolygon(r.polygon, p[0], p[1]));
 // cue: what to say as directions (re)start, 'start' or 'rerouted'
 function pdrStart(cue) { S.pdr = PDR.tracker(S.plan, walkable); offRouteMeters = 0; cues.reset(Date.now()); announce(cue); }
 const pdrText = () => !POS ? '' : (ronin.on ? `RoNIN${ronin.ws?.readyState === 1 ? '' : ` (${T('mất kết nối', 'offline')})`} · ` : '') + `📡 ${sensor.compass == null ? '—' : Math.round(sensor.compass)}° · ${S.walked.n} ${T('bước', 'steps')} · ${S.walked.m.toFixed(1)} m`
@@ -1045,7 +1087,7 @@ const actions = {
   view: v => { if (S.view !== v) go(v); },
   mode: () => toggleMode(),
   recenter: () => {
-    if (S.nav && S.view !== 'all') { S.follow = true; S.userMoved = false; renderChrome(); } // follow the dot again
+    if (S.nav && S.view !== 'all') { S.follow = true; S.userMoved = false; if (isMobile() && !S.walked.n) go(S.view); else renderChrome(); } // follow the dot again
     else go(S.view);
   },
   lang: () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; document.documentElement.lang = S.lang; S.steps = buildSteps(); renderAll(); },
@@ -1169,7 +1211,7 @@ window.addEventListener('pointermove', e => {
   if (pinch && ptrs.size >= 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const c = zoomAbout(pinch.cam, d / pinch.d0, pinch.m0);
-    if (following()) { S.followZoom = c.s / S.fit; return; } // following: a pinch only changes the zoom
+    if (following() && (!isMobile() || S.walked.n)) { S.followZoom = c.s / S.fit; return; } // following: a pinch only changes the zoom
     c.tx += m[0] - pinch.m0[0]; c.ty += m[1] - pinch.m0[1];
     return setCam(c);
   }
@@ -1196,7 +1238,7 @@ el.map.addEventListener('wheel', e => {
   if (!S.cam) return;
   e.preventDefault();
   const c = zoomAbout(S.cam, Math.exp(-e.deltaY * 0.0022), local(e));
-  if (following()) S.followZoom = c.s / S.fit;
+  if (following() && (!isMobile() || S.walked.n)) S.followZoom = c.s / S.fit;
   else setCam(c);
 }, { passive: false });
 
@@ -1229,7 +1271,7 @@ function tap(target, at) {
 }
 
 // Canvas tap -> { fe: floor id } in the 3D stack (top floor first, it is nearest), { re: room index } in 2D
-// (tested on the top of the room blocks).
+// (tested on the rendered surface of each room).
 function glPick(at) {
   if (S.view === 'all') {
     for (let i = S.floors.length - 1; i >= 0; i--) {
@@ -1238,7 +1280,7 @@ function glPick(at) {
     }
     return {};
   }
-  const f = floorOf(S.view), [x, y] = unproject(at, GL.ROOM_H);
+  const f = floorOf(S.view), [x, y] = unproject(at, f?.data?.relief ? 0 : GL.ROOM_H);
   const i = f && f.data ? f.data.rooms.findIndex(r => insidePolygon(r.polygon, x, y)) : -1;
   return i >= 0 ? { re: i } : {};
 }

@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
-const { createRouter } = require('./routing');
+const { createRouter } = require('./twin-router');
 const { attachLive } = require('./live');
 const { attachRonin } = require('./ronin');
 const { pxPerM, polylineMeters } = require('./scale');
@@ -22,27 +22,14 @@ const PORT = process.env.PORT || 3000;
 const WALK_SPEED_MPS = 1.1;     // average walking speed in m/s
 const FLOOR_CHANGE_SEC = 40;    // waiting for and riding an elevator / taking the stairs
 
-const HOSPITAL = { name: 'Bệnh viện Hoàn Mỹ Thủ Đức', name_en: 'Hoan My Thu Duc Hospital' };
-
-// Every data/tang-<N>.json (or tang-b<N>.json for basements) is a floor, bottom to top by level.
-// Adding a floor = dropping its registered file there (generate_map_pipeline/tools/sync_backend.py
-// writes them), no code change. Basement B<N> gets level -N; `short` is the label the UI shows.
 const DATA_DIR = path.join(__dirname, 'data');
-const FLOORS = fs.readdirSync(DATA_DIR)
-  .map(file => ({ file, m: /^tang-(b?)(\d+)\.json$/.exec(file) }))
-  .filter(({ m }) => m)
-  .map(({ file, m }) => {
-    const short = (m[1] ? 'B' : '') + m[2];
-    return { id: file.slice(0, -5), level: m[1] ? -m[2] : +m[2], short, name: `Tầng ${short}`, name_en: `Floor ${short}`,
-      data: JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8')) };
-  })
-  .sort((a, b) => a.level - b.level)
-  .map(f => ({ ...f, pxPerM: pxPerM(f.data) }));
+const {hospital: HOSPITAL, floors} = require('./data/thap-b.json');
+const FLOORS = floors.map(f => ({ ...f, pxPerM: pxPerM(f.data) }));
 const scaleOf = id => FLOORS.find(f => f.id === id).pxPerM;
 
 const router = createRouter(FLOORS);
 // Room renames from the CRM, kept outside the floor files (see rooms.js).
-const rooms = createRooms(FLOORS, path.join(DATA_DIR, 'overrides.json'));
+const rooms = createRooms(FLOORS, path.join(DATA_DIR, 'overrides-' + HOSPITAL.revision + '.json'));
 const app = express();
 
 // Clients (web in src/web, Android app) live on other origins. The API is public; only room names are writable.
@@ -61,7 +48,7 @@ app.get('/api/floors', (req, res) => {
   });
 });
 
-// Parse "tang-2:40" (a room) into { floor, id }, or "tang-2@512,300" (a spot on the plan, in plan pixels)
+// Parse "g1:54" (a room) into { floor, id }, or "g1@512,300" (a spot on the plan, in plan pixels)
 // into { floor, x, y }. Returns null when the floor, room or spot does not exist.
 function parseTarget(value) {
   const room = /^([\w-]+):(\d+)$/.exec(value || ''), spot = /^([\w-]+)@(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(value || '');
@@ -72,12 +59,12 @@ function parseTarget(value) {
   return x <= floor.data.width && y <= floor.data.height ? { floor: floor.id, x, y } : null;
 }
 
-// GET /api/route?from=tang-2:40&to=tang-3:1&pref=any|elevator|stair
+// GET /api/route?from=g1:54&to=ham:6&pref=any|elevator|stair
 app.get('/api/route', (req, res) => {
   const from = parseTarget(req.query.from);
   const to = parseTarget(req.query.to);
   const pref = ['any', 'elevator', 'stair'].includes(req.query.pref) ? req.query.pref : 'any';
-  if (!from || !to) return res.status(400).json({ error: 'bad-request', message: 'from/to must look like tang-2:40 (room) or tang-2@512,300 (spot)' });
+  if (!from || !to) return res.status(400).json({ error: 'bad-request', message: 'from/to must look like g1:54 (room) or g1@512,300 (spot)' });
 
   const t0 = Date.now();
   const r = router.route(from, to, pref);
@@ -100,6 +87,7 @@ app.get('/api/route', (req, res) => {
     minutes: Math.max(1, Math.ceil((meters / WALK_SPEED_MPS + transfers * FLOOR_CHANGE_SEC) / 60)),
     segments,
     transfer: r.transfer,
+    demo: HOSPITAL.demo, revision: HOSPITAL.revision, gaps: r.gaps,
     // shared with the client so "remaining time" and the blue dot use the same numbers
     assumptions: {
       metersPerPx: Math.round(2 / (sx + sy) * 1e4) / 1e4, pxPerM: scales,
@@ -109,8 +97,8 @@ app.get('/api/route', (req, res) => {
   });
 });
 
-// PUT /api/rooms/tang-2/40/name  {"name":"Phòng siêu âm","name_en":"Ultrasound"}: rename a room.
-// DELETE /api/rooms/tang-2/40/name: back to the name in the floor file. Both return the updated room.
+// PUT /api/rooms/g1/54/name  {"name":"Phòng siêu âm","name_en":"Ultrasound"}: rename a room.
+// DELETE /api/rooms/g1/54/name: back to the name in the floor file. Both return the updated room.
 const sendRoom = (res, r) => (r.error ? res.status(r.error === 'not-found' ? 404 : 400).json(r) : res.json(r));
 app.put('/api/rooms/:floor/:id/name', express.json({ limit: '4kb' }), (req, res) =>
   sendRoom(res, rooms.rename(req.params.floor, Number(req.params.id), req.body)));
