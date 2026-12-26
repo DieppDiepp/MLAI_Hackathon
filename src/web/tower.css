@@ -91,3 +91,58 @@ body {font-family:Roboto,system-ui,sans-serif}
  .guiding .panel-body>.nav-banner {max-height:86px}
  .guiding .nav-banner b {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:18px}
 }
+/* Navigation landmarks stay upright while the floor rotates. */
+.map,.atlas {background:radial-gradient(circle,#bdd5ea90 .85px,transparent 1px) 0 0/18px 18px,linear-gradient(155deg,#f8fcff,#e9f4fc)}
+.gl-map,.atlas canvas {filter:drop-shadow(0 9px 7px #35506c36)}
+.bridge-caption,#map-hint {position:absolute;z-index:4;background:#fff;border-radius:13px;box-shadow:var(--shadow);font-weight:700;font-size:14px;color:#16447f}
+.bridge-caption {transform:translate(21px,-50%);padding:10px 15px;border-left:4px solid #0b6eef;white-space:nowrap}
+.bridge-caption small {display:block;color:#936316;font-size:12px;font-weight:500;margin-top:3px}
+#map-hint {top:14%;left:50%;transform:translateX(-50%);padding:14px 20px;max-width:80%}
+.map-destination,.pin-shaft {position:absolute;transform:translate(-50%,-100%);margin:0;border:none;background:none;filter:drop-shadow(0 4px 3px #162c5544);width:46px;height:56px;z-index:2}
+.map-destination:before,.pin-shaft:before {content:"";position:absolute;width:100%;aspect-ratio:1;top:0;left:0;border-radius:50% 50% 50% 8%;transform:rotate(-45deg);border:3px solid white;background:#ed2946;box-sizing:border-box}
+.map-destination:after {content:"";position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);background:white;width:17px;height:17px;border-radius:100%}
+.pin-shaft:before {background:#0c6cef}
+.pin-shaft svg {position:absolute;top:10px;left:10px;width:26px;height:26px}
+.pin-shaft {box-shadow:none}
+.poi {font-weight:700;color:#143047;font-size:14px;padding:8px 12px}
+.poi.stairs {--dot:#245da4}
+.poi.destination,.poi.origin,.poi.stairs {color:white}
+.pin-me {width:34px;height:34px;margin:-17px;border-radius:50%;display:grid;place-items:center}
+.pin-me:after,.guiding .pin-me:after {content:"";clip-path:polygon(0 0,100% 45%,58% 58%,46% 100%);width:16px;height:17px;background:white}
+.floor-tag {font-size:15px;padding:6px 15px 6px 6px;gap:9px;border-radius:25px;box-shadow:var(--shadow)}
+.floor-tag i {width:31px;height:31px;border-radius:50%;font-weight:bold}
+@media(max-width:760px) {
+ .poi {font-size:13px;padding:6px 10px}
+ .bridge-caption {font-size:12px;padding:6px 8px;transform:translate(-112%,-50%)}
+ .bridge-caption small {font-size:10px}
+ .floor-tag {font-size:12px;padding:3px 7px 3px 4px}
+ .floor-tag i {width:23px;height:23px}
+ .map-controls {max-height:calc(100dvh - var(--top-h,0px) - var(--sheet-h,0px) - 26px)}
+ body:has(.chatting) .map-controls,body:has(.chatting) .floor-badge {display:none}
+ .guiding .map-controls {max-height:calc(100dvh - 125px - var(--sheet-h,0px))}
+ .guiding .panel-body {overflow-y:auto}
+}
+.slip-check>b{display:block;margin-bottom:10px}
+.slip-check>b:first-letter{color:var(--green)}
+.slip-check ol{list-style:none;margin:0;padding:0}
+.slip-check li{display:flex;gap:14px;align-items:center;padding:9px 0}
+.slip-check li+li{border-top:1px solid var(--line)}
+.slip-check i{background:var(--blue);color:white;border-radius:50%;width:32px;height:32px;text-align:center;line-height:32px;font-style:normal}
+.slip-check small{display:block;margin-top:4px;color:var(--muted)}
+.slip-check .chat-card{margin-top:14px}
+.msg-body p:empty{display:none}
+.chat-form:has(#chat-input:placeholder-shown) .chat-send{display:none}
+.chat:has(.tray-photo) .chat-form .chat-send{display:grid}
+@media(max-width:760px){
+ .stack .pin-shaft,.stack .map-destination{scale:.62;transform-origin:0 0}
+ .stack .pin-me{scale:.62}
+ .stack .bridge-caption{transform:translate(9px,-35%)}
+ .panel.chatting:has(.slip-check){height:69dvh}
+ .chat-card .cc-stats{display:none}
+ .chat-card .swatch{background:#edf5ff!important;color:var(--blue)}
+ .chat-head{margin-bottom:2px}
+ .chat-log .msg-body p{font-size:16px}
+ .chat-card b,.slip-check>b{font-size:18px}
+ .chat-form input{background:var(--chip);border:none}
+ .guiding .nav-progress .btn-danger{background:#fff0ef;color:#ce2434}
+}

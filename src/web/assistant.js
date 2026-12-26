@@ -61,8 +61,9 @@ function chatLogHtml() {
         : `<p>${typed(m)}</p>${sourcesHtml(m)}${m.action ? chatCardHtml(m, i) : ''}`}</div></div>`);
   if (!Chat.log.length) items.push(`<div class="msg bot">${avatar}<div class="msg-body">
       <p><b>${esc(T('Chào bạn, mình là trợ lý Lối Khám.', 'Hi, I am the Lối Khám assistant.'))}</b> ${esc(T('Hỏi đường, hỏi giờ khám, nội quy, hoặc chụp phiếu chỉ định để mình xếp lộ trình. Nói hoặc gõ đều được.', 'Ask the way, opening hours, rules, or take a photo of your service slip and I will plan your visit. Speak or type.'))}</p>
-      <div class="chips wrap"><button class="chip" data-action="chat-photo"><span class="ms sm">photo_camera</span>${esc(T('Chụp phiếu chỉ định', 'Photo of a service slip'))}</button>${[
-        [T("Dãy siêu âm", "Ultrasound"), "radiology", T("Dãy siêu âm ở đâu?", "Where is ultrasound?")],
+      <div class="chips wrap"><button class="chip" data-action="chat-photo"><span class="ms sm">photo_camera</span>${esc(T('Chụp phiếu chỉ định', 'Photo of a service slip'))}</button>
+        <button class="chip" data-action="chat-example">${esc(T('Xem phiếu mẫu','Sample slip'))}</button>${[
+        [T("Siêu âm 5–6", "Ultrasound"), "radiology", T("Siêu âm 5–6 ở đâu vậy?", "Where is ultrasound?")],
         [T('Chụp X-quang', 'X-ray'), 'radiology', T('Chỗ chụp X-quang ở đâu?', 'Where is the X-ray room?')],
         [T('Nhà vệ sinh gần nhất', 'Nearest toilet'), 'wc', T('Nhà vệ sinh gần nhất ở đâu?', 'Where is the nearest toilet?')],
         [T('Giờ thăm bệnh', 'Visiting hours'), 'schedule', T('Giờ thăm bệnh là mấy giờ?', 'What are the visiting hours?')],
@@ -135,7 +136,7 @@ function chatCardHtml(m, i) {
   const stat = (b, s, cls = '') => `<div class="cc-stat"><b class="${cls}">${esc(b)}</b><span>${esc(s)}</span></div>`;
   return `<div class="chat-card">
       <div class="cc-row"><div class="swatch" style="background:${esc((r && r.color) || '#90a4ae')}"><span class="ms">${roomIcon(r)}</span></div>
-        <div><b>${esc(roomName(r))}</b><span>${esc(floorName(a.to.floor))}${roomAlt(r) ? ' · ' + esc(roomAlt(r)) : ''}</span></div></div>
+        <div><b>${esc(a.alias||roomName(r))}</b><span>${esc(floorName(a.to.floor))}${roomAlt(r) ? ' · ' + esc(roomAlt(r)) : ''}</span></div></div>
       ${p ? `<div class="cc-stats">${stat(`${p.minutes} ${T('phút', 'min')}`, T('đi bộ', 'walk'), 'green')}${stat(`${p.meters} m`, T('quãng đường', 'distance'))}${
         stat(levels ? `${levels > 0 ? '+' : ''}${levels} ${T('tầng', levels * levels > 1 ? 'floors' : 'floor')}` : T('Cùng tầng', 'Same floor'), p.transfer ? (roomOf(p.transfer.a).kind === 'elevator' ? T('thang máy', 'elevator') : T('thang bộ', 'stairs')) : T('không đổi tầng', 'no floor change'))}</div>`
         : current && S.loading ? `<div class="loading-row"><div class="spinner"></div>${esc(T('Đang vẽ đường…', 'Drawing the route…'))}</div>` : ''}
@@ -151,7 +152,15 @@ function chatCardHtml(m, i) {
 // simulated queue, and when all results are ready. The map shows the route to the current stop (a.cur);
 // "Next stop" moves on. Queue numbers are simulated, and the card says so.
 function planCardHtml(a, i) {
+  if(a.pendingReview)return `<div class="slip-check"><b>✓　${esc(a.sample?T('Phiếu chỉ định mẫu','Sample slip'):T('Đã đọc phiếu chỉ định','Slip read'))}</b>
+    <p>${esc(T('Bạn kiểm tra lại các điểm đến trước khi bắt đầu nhé.','Check your stops before you start.'))}</p>
+    <div class="chat-card"><ol>${a.stops.map((s,k)=>`<li><i>${k+1}</i><div><b>${esc(s.alias||roomName(roomOf(s.to)))}</b><small>${esc(floorName(s.to.floor))} · ${esc(s.place||roomOf(s.to)?.name)}</small></div></li>`).join('')}</ol>
+    <button class="btn btn-primary" data-action="chat-confirm" data-arg="${i}">${esc(T('Xác nhận lộ trình','Confirm route'))}</button></div></div>`;
   const cur = a.cur || 0, stop = a.stops[cur], last = cur === a.stops.length - 1;
+  if(a.sample)return `<div class="chat-card"><b>${esc(stop.alias)} · ${esc(floorName(stop.to.floor))}</b>
+    <small>${esc(stop.place)}</small>
+    ${sameTarget(S.to,stop.to)&&S.plan&&!S.plan.error?routeWarnings(S.plan)+'<button class="btn btn-primary" data-action="chat-nav">'+esc(T('Dẫn tôi đi','Take me there'))+'</button>':'<button class="btn btn-outline" data-action="chat-route" data-arg="'+i+'">'+esc(T('Chỉ đường','Directions'))+'</button>'}
+    ${last?'':`<button class="btn btn-outline" data-action="chat-next" data-arg="${i}">${esc(T('Sang điểm tiếp theo','Next stop'))}</button>`}</div>`;
   const clock = ms => new Date(ms).toLocaleTimeString(S.lang === 'en' ? 'en-GB' : 'vi-VN', { hour: '2-digit', minute: '2-digit' });
   const routed = sameTarget(S.to, stop.to) && S.plan && !S.plan.error;
   const queue = s => (s.waitMin < 1 ? T('Không phải chờ', 'No wait')
@@ -217,10 +226,11 @@ async function chatSend(text) {
   if (!photos.length && S.lang==='vi') {
     const key = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ').trim();
     const term = key(text).replace(/^(chi duong den |dan toi den |cho toi hoi )/,'').replace(/ (o dau|nam o dau|o tang nao)$/,'');
-    const hits = S.floors.flatMap(f=>f.data.rooms.filter(r=>[r.name,r.name.split(',')[0]].some(n=>key(n)===term)).map(r=>({floor:f.id,id:r.id})));
+    const ultrasound=/^(khu )?sieu am 5 6( o dau( vay)?)?$/.test(term);
+    const hits = S.floors.flatMap(f=>f.data.rooms.filter(r=>ultrasound?f.id==='ham'&&r.zoneId==='cd':[r.name,r.name.split(',')[0]].some(n=>key(n)===term)).map(r=>({floor:f.id,id:r.id})));
     if (hits.length===1 && term.length>=3) {
       const to=hits[0], place=roomName(roomOf(to));
-      Object.assign(m,{pending:false,at:Date.now(),text:place+' ở '+floorName(to.floor).toLowerCase()+', Tháp B. Bạn xem vị trí trên bản đồ nhé.', action:{type:'route',to}});
+      Object.assign(m,{pending:false,at:Date.now(),text:ultrasound?'Khu Siêu âm 5–6 ở tầng hầm Tháp B. Bản đồ dẫn đến dãy siêu âm, chưa xác định cửa phòng.':place+' ở '+floorName(to.floor).toLowerCase()+', Tháp B. Bạn xem vị trí trên bản đồ nhé.', action:{type:'route',to,alias:ultrasound?'Siêu âm 5–6':null}});
       Chat.busy=false;
       chatRun(m.action);
       renderChat();
@@ -259,7 +269,8 @@ async function chatSend(text) {
   Chat.busy = false;
   Object.assign(m, { pending: false, text: res.reply, action: res.action, sources: res.sources || [], at: Date.now(), failed: res.failed });
   if (S.voice) chatSay(m);
-  chatRun(m.action);
+  if(m.action?.type==='plan')m.action.pendingReview=true;
+  else chatRun(m.action);
   renderPanel();
 }
 
@@ -379,6 +390,20 @@ const chatActions = {
     if (Chat.rec) { Chat.heard = ''; Chat.rec.abort(); }
     chatHush();
     el.body.innerHTML = ''; renderPanel(); refitSoon();
+  },
+  'chat-example': () => {
+    if(Chat.busy||Chat.photos.length)return;
+    const stops=[['ham','cd','Siêu âm 5–6','Dãy siêu âm, vị trí ước tính'],['g1','g-r19','Nội tổng quát 2','G2.2.19']]
+      .map(([floor,zone,alias,place])=>({to:{floor,id:floorOf(floor)?.data.rooms.find(r=>r.zoneId===zone)?.id},alias,place}));
+    if(stops.some(s=>s.to.id==null))return;
+    Chat.log.push({role:'user',text:T('Tôi nên đi thế nào?','Where should I go?')},
+      {role:'model',text:'',at:0,action:{type:'plan',sample:true,pendingReview:true,stops}});
+    renderChat();go('g1');
+  },
+  'chat-confirm': i => {
+    const action=Chat.log[Number(i)].action;
+    action.pendingReview=false;
+    chatRun(action);renderChat();
   },
   'chat-ask': q => chatSend(q),
   'chat-mic': () => chatMic(),

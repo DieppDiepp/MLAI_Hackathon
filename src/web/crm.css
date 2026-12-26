@@ -84,3 +84,87 @@ input:focus,select:focus {outline:2px solid var(--blue)}
 .survey:empty {display:none}
 .workspace:has(#compare) #zones polygon {cursor:default}
 .workspace:has(#compare) #zones polygon:hover {fill:transparent;stroke:none}
+[hidden]{display:none!important}
+header strong{padding-right:26px;border-right:1px solid var(--line)}
+header i{border-radius:5px}
+nav button{color:var(--muted)}
+nav button.active{color:var(--ink)}
+main{grid-template-columns:clamp(340px,34.7%,505px) 1fr}
+body:not([data-mode=help]) main{grid-template-columns:clamp(316px,31%,480px) 1fr}
+aside{padding:22px 24px}
+article{padding:13px 16px}
+article small{margin-left:12px}
+article.selected{background:#eff6ff}
+article .btn,.compare-foot button,#edit .btn{border-radius:12px}
+#tabs button{flex:1;justify-content:space-between;padding:0 18px;height:51px;font-size:18px}
+#tabs b{padding:7px clamp(6px,1.8vw,36px);font-size:15px}
+#tabs small{font-size:16px}
+#tabs{padding:20px 22px 4px}
+.workspace{background:linear-gradient(160deg,#fbfdff,#e7f2fa)}
+.workspace,.atlas{background-image:radial-gradient(circle,#bad3e7a1 .8px,transparent 1px),linear-gradient(160deg,#fbfdff,#e7f2fa);background-size:18px 18px,100% 100%}
+.atlas{background:none}
+.atlas .poi{font-size:17px;line-height:20px;padding:9px 16px;border-radius:12px}
+.atlas .poi.stairs{--dot:#9b5316}
+.atlas .poi.stairs:after{content:"⚑";width:28px;height:28px;top:calc(100% + var(--stem) - 14px);display:grid;place-items:center}
+.marker{font-size:17px;border-radius:12px;padding:9px 17px}
+.marker:after{width:26px;height:26px}
+.marker.focus:after{width:30px;height:30px}
+.marker.under{transform:translate(-50%,94%)}
+.marker.under:before{top:-94%;height:94%}
+.marker.under:after{top:-94%}
+.marker.beside{transform:translate(calc(-100% - 24px),-50%)}
+.marker.beside:before{left:100%;width:24px;top:50%;height:2px}
+.marker.beside:after{left:calc(100% + 24px);top:50%}
+body[data-mode=edit] .workspace{position:relative}
+body[data-mode=edit] #tabs{position:absolute;top:4px;left:0;z-index:3;padding:16px}
+#tabs select{margin:0;border:0;border-radius:26px;box-shadow:var(--shadow);background:white radial-gradient(circle at 22px center,#096cec 6px,transparent 7px);padding:0 27px 0 40px;font-weight:700;font-size:18px}
+#edit-where{display:block;margin:7px 0}
+.picker{color:var(--blue);font-size:14px;cursor:pointer}
+#edit input{height:54px;font-size:18px}
+#edit form label{margin:20px 0}
+#edit .btn-row,.compare-foot{display:flex;align-items:center;gap:10px}
+#edit .btn-row button:last-child{flex:1.45}
+#edit .btn-row button:first-child{flex:1}
+#traffic>p{border-bottom:1px solid var(--line);padding-bottom:18px}
+#traffic p,.load,.note{font-size:16px}
+#traffic .note{color:var(--ink)}
+#traffic .load{padding:clamp(13px,2.7vh,34px) 0}
+[data-mode=traffic] #tabs div{margin-right:auto}
+[data-mode=traffic] #tabs button{flex:0 1 auto;justify-content:center;font-size:16px}
+[data-mode=traffic] #tabs strong{padding:0;min-height:30px;font-size:20px}
+[data-mode=traffic] #tabs small{font-size:14px}
+.hall,.desk{position:absolute;transform:translate(-50%,-88%);text-align:center;border-radius:15px;background:white;padding:10px 24px;box-shadow:var(--shadow);font-size:19px;white-space:nowrap}
+.hall strong{display:block;margin-top:4px}
+.hall b:before{content:"";width:12px;height:12px;display:inline-block;margin-right:12px;border-radius:50%;background:var(--tone)}
+.desk{transform:translate(-50%,-50%);background:var(--ink);color:white;font-weight:700;padding:8px 24px}
+#flow-key{position:absolute;inset:auto 5% 10px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+#flow-key span{color:var(--red);font-weight:700;font-size:23px}
+#flow-key span+span{margin-left:auto;color:var(--blue)}
+.comparison b{display:flex;gap:8px;flex:1;justify-content:space-around;font-size:17px}
+.comparison b span:last-child{color:var(--blue)}
+.compare-foot{justify-content:space-between}
+.compare-foot button{padding:0 22px}
+@media(max-width:1150px){
+ #tabs button{font-size:15px;padding:0 10px;gap:7px}
+ #tabs b,#tabs small{font-size:13px;padding:4px}
+ .hall,.desk,.comparison b,.atlas .poi,.marker{font-size:14px;padding:7px 11px}
+ .comparison{gap:5px}
+ header,nav{gap:14px}header strong{padding-right:8px}
+}
+@media(max-width:900px){
+ header{height:auto;flex-wrap:wrap;padding:10px 14px 0;gap:6px;justify-content:space-between}
+ nav{order:5;flex-basis:100%;justify-content:space-between;gap:8px}nav button{height:46px;font-size:13px}
+ #tabs{padding:10px 8px 0;gap:5px}
+ #tabs button,[data-mode=traffic] #tabs button{height:39px;min-height:0;font-size:13px}
+ [data-mode=traffic] #tabs div{width:100%;display:flex;justify-content:space-between;align-items:center}
+ .hall,.desk,.marker,.atlas .poi{font-size:11px;padding:5px 8px;border-radius:7px}
+ .hall b:before{width:7px;height:7px;margin-right:5px}
+ footer{padding:13px;font-size:13px}
+ .comparison b{font-size:12px;gap:5px;padding:8px 3px;white-space:nowrap}
+ .compare-foot button{padding:0 8px;font-size:12px}
+ .compare-foot small{font-size:12px}
+ .marker:after,.marker.focus:after{width:18px;height:18px}
+}
+.atlas .poi.stairs:after{content:"";background:#b96b1d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 19h6v-5h5V9h5V4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E") center/80% no-repeat}
+#edit-err:empty{display:none}
+#edit .btn-row{margin-top:20px}

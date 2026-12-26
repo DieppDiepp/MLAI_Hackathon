@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lối Khám · CRM</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="tower.css">
-<link rel="stylesheet" href="crm.css">
+<link rel="stylesheet" href="styles.css?v=thapb-3d-3">
+<link rel="stylesheet" href="tower.css?v=thapb-3d-3">
+<link rel="stylesheet" href="crm.css?v=thapb-3d-3">
 </head>
 <body>
 <header>
@@ -15,9 +15,9 @@
   <nav aria-label="Chức năng">
     <button data-mode="help">CRM hỗ trợ người bệnh</button>
     <button data-mode="edit">Quản lý bản đồ</button>
-    <button data-mode="traffic">Điều phối</button>
+    <button data-mode="traffic">Điều phối toàn viện</button>
   </nav>
-  <b>Tháp B</b><span id="conn">Đang kết nối…</span>
+  <b id="site">Tháp B</b><em id="simulation" hidden>Dữ liệu mô phỏng</em><span id="conn">Đang kết nối…</span>
 </header>
 <main>
   <aside>
@@ -28,7 +28,7 @@
     <section id="edit" hidden>
       <h2>Sửa tên phòng</h2>
       <span id="edit-where"></span>
-      <label>Chọn phòng<select id="room-select"></select></label>
+      <details class="picker"><summary>Chọn phòng khác</summary><select id="room-select" aria-label="Chọn phòng"></select></details>
       <form>
         <label>Tên tiếng Việt<input name="name" required maxlength="120"></label>
         <label>Tên tiếng Anh <small>(tùy chọn)</small><input name="name_en" maxlength="120"></label>
@@ -49,14 +49,16 @@
       <canvas id="model"></canvas>
       <svg id="zones"></svg>
       <div id="labels"></div>
+      <div id="flow-key" hidden><span>┄▶</span> Lối hiện tại <span>⟶</span> Lối đề xuất</div>
     </div>
     <footer id="legend"></footer>
   </section>
 </main>
-<script src="config.js"></script>
-<script src="names.js"></script>
-<script src="gl.js"></script>
-<script src="landmarks.js"></script>
-<script src="crm.js"></script>
+<script src="config.js?v=thapb-3d-3"></script>
+<script src="names.js?v=thapb-3d-3"></script>
+<script src="scene.js?v=thapb-3d-3"></script>
+<script src="landmarks.js?v=thapb-3d-3"></script>
+<script src="traffic.js?v=thapb-3d-3"></script>
+<script src="crm.js?v=thapb-3d-3"></script>
 </body>
 </html>

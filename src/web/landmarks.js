@@ -14,7 +14,7 @@ function landmarks(f, projectPoint, width, height, priority, avoid, lang='vi') {
     const w = Math.min(184,Math.max(68,label.length*7+22));
     const [a,b] = projectPoint(r.polygon[0]),[u,v] = projectPoint(r.polygon[2]);
     if (!tone && rank(r)===100 && (Math.abs(u-a)<w*1.25 || Math.abs(v-b)<64)) continue;
-    for (const dy of (tone ? [-56,53,-84] : [-30,34])) {
+    for (const dy of (tone ? [-86,60,-117] : [-30,34])) {
       const cy=y+dy;
       if (x-w/2<6 || x+w/2>width-6 || cy<22 || cy>height-23) continue;
       if (boxes.some(([bx,by,bw,bh])=>Math.abs(x-bx)<(bw+w)/2+7 && Math.abs(cy-by)<bh/2+19)) continue;

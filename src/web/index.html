@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400..600,0..1,0&display=block">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="tower.css">
+  <link rel="stylesheet" href="styles.css?v=thapb-3d-3">
+  <link rel="stylesheet" href="tower.css?v=thapb-3d-3">
 </head>
 <body>
   <div class="app">
@@ -29,10 +29,9 @@
       <div id="panel-body" class="panel-body"></div>
     </aside>
 
-    <!-- Map: 3D stack of all floors or a single 2D floor. WebGL canvas (gl.js); without WebGL the CSS 3D world -->
+    <!-- Tower cutaway and projected navigation overlay -->
     <main id="map" class="map">
       <canvas id="gl-map" class="gl-map"></canvas>
-      <div id="world" class="world"></div>
       <div id="overlay" class="overlay">
         <svg id="overlay-lines" class="overlay-lines"></svg>
         <div id="overlay-items"></div>
@@ -43,6 +42,7 @@
         <button id="recenter-btn" class="fab" data-action="recenter" aria-label="Căn giữa"><span class="ms">center_focus_strong</span></button>
         <button id="mode-btn" class="fab pill" data-action="mode">Baseline</button>
       </div>
+      <div id="map-hint" role="status" hidden></div>
       <div id="empty-card" class="map-chrome empty-card" hidden></div>
       <div id="map-status" class="map-status">Đang tải sơ đồ…</div>
     </main>
@@ -56,15 +56,14 @@
       <button class="fab ar-close" data-action="ar-close" aria-label="Đóng camera"><span class="ms">close</span></button>
     </div>
   </div>
-  <script src="config.js"></script>
-  <script src="names.js"></script>
-  <script src="landmarks.js"></script>
-  <script src="pdr.js"></script>
-  <script src="voice.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js"></script>
-  <script src="gl.js"></script>
-  <script src="assistant.js"></script>
-  <script src="ar.js"></script>
-  <script src="app.js"></script>
+  <script src="config.js?v=thapb-3d-3"></script>
+  <script src="names.js?v=thapb-3d-3"></script>
+  <script src="landmarks.js?v=thapb-3d-3"></script>
+  <script src="pdr.js?v=thapb-3d-3"></script>
+  <script src="voice.js?v=thapb-3d-3"></script>
+  <script src="scene.js?v=thapb-3d-3"></script>
+  <script src="assistant.js?v=thapb-3d-3"></script>
+  <script src="ar.js?v=thapb-3d-3"></script>
+  <script src="app.js?v=thapb-3d-3"></script>
 </body>
 </html>
