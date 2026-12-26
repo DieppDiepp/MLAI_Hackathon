@@ -1,7 +1,33 @@
-# Lối Khám: bản đồ trong bệnh viện
+# Lối Khám | Dẫn đường trong bệnh viện
 
-Dẫn đường trong nhà cho người đi khám bệnh: tìm phòng, đường đi ngắn nhất qua nhiều tầng, chỉ đường theo mốc nhìn thấy được.
-Dự thi hackathon Tasco "Xây dựng lớp ứng dụng cho bản đồ của người Việt".
+**Lối Khám** giúp người đi khám tìm phòng, chọn đường đi qua nhiều tầng và nhận chỉ dẫn theo các mốc dễ thấy trong bệnh viện.
+
+## 🏆 Mèo Cam của Schrödinger tại [MLAI Hackathon 2026](https://mlai-hackathon.devpost.com/)
+
+- 🥇 **Giải Nhất Track A (bản đồ số)** · Giải Xuất sắc của TASCO tại *Vietnam Map Challenge*
+- 🥈 **Giải Nhì chung cuộc** · MLAI Hackathon 2026
+
+Trong gần **200 đội đăng ký**, Mèo Cam của Schrödinger là một trong **39 đội** vào [vòng chung kết tại HUTECH](https://www.hutech.edu.vn/homepage/hoat-dong-sinh-vien/14635960-video-chung-ket-mlai-hackathon-2026-san-choi-ket-noi-tai-nang-tre-ai-voi-bai-toan-doanh-nghiep).
+
+<p align="center">
+  <img src="image_for_readme/mlai-2026-nhat-track-a.webp" width="49%" alt="Đội Mèo Cam của Schrödinger nhận Giải Xuất sắc của TASCO ở Track A" />
+  <img src="image_for_readme/mlai-2026-giai-nhi.webp" width="49%" alt="Đội Mèo Cam của Schrödinger nhận Giải Nhì chung cuộc MLAI Hackathon 2026" />
+</p>
+
+<p align="center">
+  <img src="image_for_readme/mlai-2026-meo-cam.webp" width="64%" alt="Bốn thành viên Mèo Cam của Schrödinger cùng hai giải thưởng tại HUTECH" />
+  <br />
+  <em>📸 Mèo Cam của Schrödinger tại lễ trao giải ở HUTECH, ngày 17/10/2026</em>
+</p>
+
+### Bản dự thi tại Bệnh viện Hoàn Mỹ Thủ Đức
+
+Với đề bài “Xây dựng lớp ứng dụng cho bản đồ của người Việt” do TASCO đưa ra, nhóm bắt đầu từ một câu hỏi. *Khi bản đồ đã đưa mình đến cổng bệnh viện, làm sao đi tiếp đến đúng phòng trên phiếu chỉ định?*
+
+Qua ba chuyến khảo sát, nhóm thu thập ảnh sơ đồ tầng và dữ liệu đi bộ để dựng bản đồ 3D gồm [506 phòng trên 8 tầng](_context/01_product/pitch_dinh_vi.md). Lối Khám dùng thuật toán A* để tìm đường giữa các tầng. Vì tín hiệu GPS trong nhà thiếu ổn định, bản Android dùng mô hình RoNIN để ước tính quỹ đạo di chuyển từ dữ liệu cảm biến điện thoại.
+
+---
+
 ## Bản demo Tháp B, BVĐK khu vực Thủ Đức
 
 Web, CRM và Android dùng chung 119 vùng. Dữ liệu từ Field Twin Studio gồm tầng hầm, tầng 1 và sân ngoài trời. Tuyến mẫu từ Nội tổng quát 2 tới dãy siêu âm đi qua thang bộ B. Độ dài chỉ ước tính cho phần đi bộ. Vị trí cửa và kết nối thang chưa được kiểm chứng tại chỗ. Không dùng để hướng dẫn bệnh nhân ngoài thực địa.
