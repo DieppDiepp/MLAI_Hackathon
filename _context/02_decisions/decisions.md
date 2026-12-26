@@ -50,6 +50,7 @@ Mỗi quyết định ghi ngày chốt. Khi một quyết định thay đổi, s
 | D49 | Giao diện Tháp B theo wireframe Lối Khám. Web và Android dùng chung lớp hiển thị data.relief, tách khỏi dữ liệu tìm đường. CRM tách yêu cầu mẫu khỏi kênh trực tuyến và ghi rõ tải sảnh mô phỏng. | 2026-12-26 |
 | D50 | Khi mở lại, web ưu tiên góc 3D trong nhà. Nối thang B bằng nét đứt và ghi rõ suy luận. Giữ nguyên cửa và cảnh báo của API khi vẽ tuyến gấp khúc. Tách minh họa ba sảnh khỏi dữ liệu khảo sát, tách thao tác trên phiếu và yêu cầu mẫu khỏi lưu tên phòng trực tuyến. | 2026-12-26 |
 | D51 | Thay cách vẽ tuyến ở D50. Web và Android trực tuyến dùng nguyên điểm, khoảng cách và thời gian của VPS cho cùng phiên bản. Sân là một khu ngoài trời được khảo sát riêng. Chỉ xếp tầng trong nhà ở góc 3D, dùng ô bản đồ nhỏ để chuyển khu. | 2026-12-26 |
+| D52 | Dùng tên Thang bộ B (Stairs B) ở cả hai chiếu nghỉ. API giữ loại khu ngoài trời và bản dịch của địa điểm, ghi chú. Đổi ngôn ngữ chỉ thay phần hiển thị, giữ bước và khoảng cách trên tuyến. | 2026-12-26 |
 | D9 | Tài liệu viết tiếng Việt, ngắn, tường minh, không dùng gạch dài. `AGENTS.md` là file gốc, `CLAUDE.md` import `AGENTS.md`. | 2026-09-24 |
 
 ## Chưa chốt

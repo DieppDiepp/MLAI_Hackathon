@@ -6,6 +6,10 @@ Dự thi hackathon Tasco "Xây dựng lớp ứng dụng cho bản đồ của n
 
 Web, CRM và Android dùng chung 119 vùng. Dữ liệu từ Field Twin Studio gồm tầng hầm, tầng 1 và sân ngoài trời. Tuyến mẫu từ Nội tổng quát 2 tới dãy siêu âm đi qua thang bộ B. Độ dài chỉ ước tính cho phần đi bộ. Vị trí cửa và kết nối thang chưa được kiểm chứng tại chỗ. Không dùng để hướng dẫn bệnh nhân ngoài thực địa.
 
+**Đổi ngôn ngữ.** Nút VI/EN trên bản đồ người bệnh đổi tên phòng, tên khu vực, ghi chú khảo sát và từng bước chỉ đường. Có thể tìm bằng cả hai ngôn ngữ. Hai đầu cầu thang dùng chung tên Thang bộ B (Stairs B). Khi đổi ngôn ngữ, ứng dụng giữ nguyên tuyến và bước hiện tại.
+
+**Cập nhật bản đồ.** Khi nhập lại dữ liệu Field Twin, cập nhật bản dịch trong `src/backend/twin-labels.json` rồi chạy `node src/backend/import-twin.js <thư-mục-chứa-building.json>`. Commit cả `src/backend/data/thap-b.json` và triển khai backend. Kiểm tra `GET /api/floors` có `kind: "outdoor"` cho sân, `name_en` cho các địa điểm và `message_en` cho ghi chú. Web lấy dữ liệu khi tải trang. Android kiểm tra ETag, giữ bản đã tải khi mất mạng và đợi kết thúc dẫn đường để áp dụng bản mới. Thay đổi tương thích với định dạng hiện có không cần build APK mới.
+
 ### Xem thử giao diện
 
 - Mỗi lần mở hoặc tải lại, trang chính hiển thị hai tầng trong nhà ở góc 3D. Nét đứt nối hai chiếu nghỉ là giả định. Ô bản đồ nhỏ “Sân ngoài trời” chuyển sang khu khảo sát riêng. Dùng ô “Tháp B · 3D” để quay về trong nhà. Không có tầng S. Khi chạm gần mép ngoài, kiểm tra tên vùng được gợi ý rồi chọn “Đi từ đây” hoặc “Đến đây”.

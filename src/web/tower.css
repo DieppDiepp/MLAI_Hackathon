@@ -24,7 +24,7 @@ body {font-family:Roboto,system-ui,sans-serif}
 .brand-logo,.chat-avatar {border-radius:11px;background:var(--blue);color:white}
 .brand-name,.chat-title b,.nav-progress b,.route-field span {font-weight:700}
 .brand {border-bottom:1px solid var(--line);margin-bottom:16px}
-.brand-sub {margin-top:3px}
+.brand-sub {margin-top:3px;white-space:normal;line-height:1.25}
 #demo-flag {background:#eaf3ff;color:#065fce;vertical-align:middle}
 .btn {border-radius:24px;font-weight:700}
 .chip {font-weight:600}
@@ -189,3 +189,10 @@ body {font-family:Roboto,system-ui,sans-serif}
 .other-area .route-scope{display:block;color:var(--muted);font-size:14px;font-weight:600}
 .other-area .panel-body>[data-action=start-nav],.other-area .panel-body>.section-label,.other-area .panel-body>.steps{display:none}
 .poi.outside{color:#006444;--dot:#008260}
+
+/* The brand row is hidden on phones in chat and during navigation. */
+.compact-lang {display:none}
+@media (max-width:760px) {
+  .compact-lang {display:grid;margin-left:auto;flex:none}
+  .nav-progress .voice-btn {margin-left:4px;margin-right:4px}
+}

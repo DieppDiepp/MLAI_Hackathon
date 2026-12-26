@@ -15,6 +15,8 @@ const isShaft = r => r && (r.kind === 'elevator' || r.kind === 'stair');
 function roomTitle(r, lang) {
   if (!r) return '';
   const raw = lang === 'en' && r.name_en ? r.name_en : r.name;
+  // Preserve bilingual catalog spelling, e.g. EEG, BHYT and G2.2.19.
+  if (r.name_en && r.zoneId) return raw.trim();
   if (!isShaft(r)) return sentence(raw);
   const suf = r.kind === 'elevator' && r.link ? r.link.replace(/^elevator-/, '') : '';
   return sentence(raw) + (suf && suf.length <= 3 ? ' ' + suf : '');

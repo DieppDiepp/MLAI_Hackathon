@@ -21,6 +21,7 @@ function renderChat() {
         <button class="icon-btn" data-action="close-chat" aria-label="${esc(T('Quay lại', 'Back'))}"><span class="ms" style="color:var(--ink)">arrow_back</span></button>
         <div class="chat-avatar"><span class="ms">assistant_navigation</span></div>
         <div class="chat-title"><b>${esc(T('Trợ lý Lối Khám', 'Lối Khám assistant'))}</b><span>${esc(T('Hỏi đường bằng lời hoặc gõ', 'Ask the way by voice or text'))}</span></div>
+        ${compactLanguageButton()}
       </div>
       <div class="chat-log" id="chat-log" aria-live="polite"></div>
       <div class="chat-listen">
@@ -136,7 +137,7 @@ function chatCardHtml(m, i) {
   const stat = (b, s, cls = '') => `<div class="cc-stat"><b class="${cls}">${esc(b)}</b><span>${esc(s)}</span></div>`;
   return `<div class="chat-card">
       <div class="cc-row"><div class="swatch" style="background:${esc((r && r.color) || '#90a4ae')}"><span class="ms">${roomIcon(r)}</span></div>
-        <div><b>${esc(a.alias||roomName(r))}</b><span>${esc(floorName(a.to.floor))}${roomAlt(r) ? ' · ' + esc(roomAlt(r)) : ''}</span></div></div>
+        <div><b>${esc(T(a.alias,a.alias_en)||roomName(r))}</b><span>${esc(floorName(a.to.floor))}</span></div></div>
       ${p ? `<div class="cc-stats">${stat(`${p.minutes} ${T('phút', 'min')}`, T('đi bộ', 'walk'), 'green')}${stat(`${p.meters} m`, T('quãng đường', 'distance'))}${
         stat(levels ? `${levels > 0 ? '+' : ''}${levels} ${T('tầng', levels * levels > 1 ? 'floors' : 'floor')}` : T('Cùng tầng', 'Same floor'), p.transfer ? (roomOf(p.transfer.a).kind === 'elevator' ? T('thang máy', 'elevator') : T('thang bộ', 'stairs')) : T('không đổi tầng', 'no floor change'))}</div>`
         : current && S.loading ? `<div class="loading-row"><div class="spinner"></div>${esc(T('Đang vẽ đường…', 'Drawing the route…'))}</div>` : ''}
@@ -154,11 +155,11 @@ function chatCardHtml(m, i) {
 function planCardHtml(a, i) {
   if(a.pendingReview)return `<div class="slip-check"><b>✓　${esc(a.sample?T('Phiếu chỉ định mẫu','Sample slip'):T('Đã đọc phiếu chỉ định','Slip read'))}</b>
     <p>${esc(T('Bạn kiểm tra lại các điểm đến trước khi bắt đầu nhé.','Check your stops before you start.'))}</p>
-    <div class="chat-card"><ol>${a.stops.map((s,k)=>`<li><i>${k+1}</i><div><b>${esc(s.alias||roomName(roomOf(s.to)))}</b><small>${esc(floorName(s.to.floor))} · ${esc(s.place||roomOf(s.to)?.name)}</small></div></li>`).join('')}</ol>
+    <div class="chat-card"><ol>${a.stops.map((s,k)=>`<li><i>${k+1}</i><div><b>${esc(T(s.alias,s.alias_en)||roomName(roomOf(s.to)))}</b><small>${esc(floorName(s.to.floor))} · ${esc(T(s.place,s.place_en)||roomName(roomOf(s.to)))}</small></div></li>`).join('')}</ol>
     <button class="btn btn-primary" data-action="chat-confirm" data-arg="${i}">${esc(T('Xác nhận lộ trình','Confirm route'))}</button></div></div>`;
   const cur = a.cur || 0, stop = a.stops[cur], last = cur === a.stops.length - 1;
-  if(a.sample)return `<div class="chat-card"><b>${esc(stop.alias)} · ${esc(floorName(stop.to.floor))}</b>
-    <small>${esc(stop.place)}</small>
+  if(a.sample)return `<div class="chat-card"><b>${esc(T(stop.alias,stop.alias_en))} · ${esc(floorName(stop.to.floor))}</b>
+    <small>${esc(T(stop.place,stop.place_en))}</small>
     ${sameTarget(S.to,stop.to)&&S.plan&&!S.plan.error?routeWarnings(S.plan)+'<button class="btn btn-primary" data-action="chat-nav">'+esc(T('Dẫn tôi đi','Take me there'))+'</button>':'<button class="btn btn-outline" data-action="chat-route" data-arg="'+i+'">'+esc(T('Chỉ đường','Directions'))+'</button>'}
     ${last?'':`<button class="btn btn-outline" data-action="chat-next" data-arg="${i}">${esc(T('Sang điểm tiếp theo','Next stop'))}</button>`}</div>`;
   const clock = ms => new Date(ms).toLocaleTimeString(S.lang === 'en' ? 'en-GB' : 'vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -223,14 +224,20 @@ async function chatSend(text) {
   const m = { role: 'model', text: '', steps: [], pending: true };
   Chat.log.push(m);
   // A unique map label can be looked up without sending anything to a model.
-  if (!photos.length && S.lang==='vi') {
+  if (!photos.length) {
     const key = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ').trim();
-    const term = key(text).replace(/^(chi duong den |dan toi den |cho toi hoi )/,'').replace(/ (o dau|nam o dau|o tang nao)$/,'');
-    const ultrasound=/^(khu )?sieu am 5 6( o dau( vay)?)?$/.test(term);
-    const hits = S.floors.flatMap(f=>f.data.rooms.filter(r=>ultrasound?f.id==='ham'&&r.zoneId==='cd':[r.name,r.name.split(',')[0]].some(n=>key(n)===term)).map(r=>({floor:f.id,id:r.id})));
+    const term = key(text).replace(/^(chi duong den |dan toi den |cho toi hoi |where is |take me to )/,'').replace(/ (o dau|nam o dau|o tang nao)$/,'');
+    const ultrasound=/^(khu )?sieu am 5 6( o dau( vay)?)?$/.test(term) || /^ultrasound( 5 6)?$/.test(term);
+    const hits = S.floors.flatMap(f=>f.data.rooms.filter(r=>ultrasound?f.id==='ham'&&r.zoneId==='cd':[r.name,r.name_en].some(n=>n && (key(n)===term || key(n.split(',')[0])===term))).map(r=>({floor:f.id,id:r.id})));
     if (hits.length===1 && term.length>=3) {
       const to=hits[0], place=roomName(roomOf(to));
-      Object.assign(m,{pending:false,at:Date.now(),text:ultrasound?'Khu Siêu âm 5–6 ở tầng hầm Tháp B. Bản đồ dẫn đến dãy siêu âm, chưa xác định cửa phòng.':place+' ở '+floorName(to.floor).toLowerCase()+', Tháp B. Bạn xem vị trí trên bản đồ nhé.', action:{type:'route',to,alias:ultrasound?'Siêu âm 5–6':null}});
+      const answer = ultrasound
+        ? T('Khu Siêu âm 5–6 ở tầng hầm Tháp B. Bản đồ dẫn đến dãy siêu âm, chưa xác định cửa phòng.',
+            'Ultrasound is in the basement of Tower B. The map leads to the ultrasound wing. The exact door is unconfirmed.')
+        : T(place+' ở '+floorName(to.floor).toLowerCase()+', Tháp B. Bạn xem vị trí trên bản đồ nhé.',
+            place+' · '+floorName(to.floor)+', Tower B. See the map for directions.');
+      Object.assign(m,{pending:false,at:Date.now(),text:answer, action:{type:'route',to,
+        ...(ultrasound && {alias:'Siêu âm 5–6',alias_en:'Ultrasound 5–6'})}});
       Chat.busy=false;
       chatRun(m.action);
       renderChat();
@@ -393,8 +400,9 @@ const chatActions = {
   },
   'chat-example': () => {
     if(Chat.busy||Chat.photos.length)return;
-    const stops=[['ham','cd','Siêu âm 5–6','Dãy siêu âm, vị trí ước tính'],['g1','g-r19','Nội tổng quát 2','G2.2.19']]
-      .map(([floor,zone,alias,place])=>({to:{floor,id:floorOf(floor)?.data.rooms.find(r=>r.zoneId===zone)?.id},alias,place}));
+    const stops=[['ham','cd','Siêu âm 5–6','Dãy siêu âm, vị trí ước tính','Ultrasound 5–6','Ultrasound wing, approximate location'],
+      ['g1','g-r19','Nội tổng quát 2','G2.2.19','General Medicine 2','G2.2.19']]
+      .map(([floor,zone,alias,place,alias_en,place_en])=>({to:{floor,id:floorOf(floor)?.data.rooms.find(r=>r.zoneId===zone)?.id},alias,place,alias_en,place_en}));
     if(stops.some(s=>s.to.id==null))return;
     Chat.log.push({role:'user',text:T('Tôi nên đi thế nào?','Where should I go?')},
       {role:'model',text:'',at:0,action:{type:'plan',sample:true,pendingReview:true,stops}});

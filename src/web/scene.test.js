@@ -52,3 +52,16 @@ test('queue comparison moves four arrivals and conserves the total',()=>{
   for(const key of ['current','coming'])assert.deepEqual(base[key],base[key].map((_,i)=>
     [1,2,3].reduce((n,l)=>n+scenario(l)[key][i],0)));
 });
+
+test('patient labels switch both ways without mutating the Tower B snapshot', () => {
+  const source = require('node:fs').readFileSync(require.resolve('./names'), 'utf8');
+  const title = require('node:vm').runInNewContext(source + '\nroomTitle');
+  const rooms = floors.flatMap(f => f.data.rooms);
+  for (const room of rooms) {
+    const {name,name_en} = room;
+    assert.equal(title(room, 'vi'), name);
+    assert.equal(title(room, 'en'), name_en);
+    assert.equal(title(room, 'vi'), name);
+  }
+  assert.equal(title({name:'PHÒNG KHÁM'}, 'en'), 'Phòng khám');
+});

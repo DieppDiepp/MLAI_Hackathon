@@ -24,7 +24,7 @@ const S = {
   follow: false,            // directions: camera follows the dot, heading-up. A pan stops it, "recenter" resumes
   followZoom: FOLLOW.zoom,  // follow zoom as a multiple of the floor fit (pinch changes it)
   course: null,             // last route direction under the dot (plan degrees), the camera turns to it
-  lang: 'vi',
+  lang: (() => { try { return localStorage.getItem('loi-kham.lang') === 'en' ? 'en' : 'vi'; } catch { return 'vi'; } })(),
   live: false,              // true once the user picked a place: from then on the doctor CRM sees them
   help: null,               // "I am lost" request: null | 'sending' | 'open' | 'coming' | 'done'
   ticket: (() => { try { return sessionStorage.ticket || ''; } catch { return ''; } })(), // queue number, the CRM shows it instead of the random id
@@ -59,7 +59,7 @@ const floorOf = id => S.floors.find(f => f.id === id);
 const floorName = id => { const f = floorOf(id); return !f ? '' : inBuilding(f) ? T(f.name, f.name_en) : T('Sân ngoài trời','Courtyard'); };
 const roomOf = t => { const f = t && floorOf(t.floor); return f && f.data ? f.data.rooms[t.id] : null; };
 const roomName = r => (r ? roomTitle(r, S.lang) || T('Không tên', 'Unnamed') : '');
-const roomAlt = r => (r && !isShaft(r) ? sentence(S.lang === 'en' ? r.name : r.name_en) : '');
+
 const roomIcon = r => (r && r.kind === 'elevator' ? 'elevator' : r && r.kind === 'stair' ? 'stairs' : 'meeting_room');
 // A target is a room { floor, id } or a spot the user tapped in a corridor { floor, x, y } (plan pixels).
 const isPoint = t => !!t && t.x != null;
@@ -109,7 +109,28 @@ async function api(url) {
   return r.json();
 }
 
+function languageChrome() {
+  document.documentElement.lang = S.lang;
+  document.title = 'Lối Khám · ' + T('Bản đồ bệnh viện', 'Hospital map');
+  el.lang.textContent = S.lang.toUpperCase();
+  el.lang.title = T('Chuyển sang tiếng Anh', 'Switch to Vietnamese');
+  el.lang.setAttribute('aria-label', el.lang.title);
+  for (const [action, label] of [
+    ['toggle-sheet', T('Thu gọn / mở rộng', 'Collapse or expand')],
+    ['chat', T('Trợ lý', 'Assistant')],
+    ['recenter', T('Căn giữa', 'Recenter')],
+    ['ar-close', T('Đóng camera', 'Close camera')]
+  ]) document.querySelector('[data-action="' + action + '"]').setAttribute('aria-label', label);
+  if (!el.status.hidden) el.status.textContent = S.floors.length ? '' :
+    T('Đang tải sơ đồ…', 'Loading map…');
+}
+
+function compactLanguageButton() {
+  return `<button class="icon-btn lang-btn compact-lang" data-action="lang" aria-label="${esc(el.lang.title)}">${S.lang.toUpperCase()}</button>`;
+}
+
 async function loadFloors() {
+  languageChrome();
   try {
     const res = await api(API_BASE + '/api/floors');
     S.hospital = res.hospital;
@@ -125,7 +146,7 @@ async function loadFloors() {
     go('all', false);
     updateRoute(false);
   } catch (e) {
-    el.status.textContent = 'Không tải được dữ liệu bản đồ: ' + e.message;
+    el.status.textContent = T('Không tải được dữ liệu bản đồ: ', 'Could not load map: ') + e.message;
   }
 }
 
@@ -465,12 +486,12 @@ function renderOverlay() {
     const review=Chat.log.at(-1)?.action?.pendingReview;
     if(isMobile() && S.nav)occupied.push([w/2,54,w,112],[w/2,h-80,w,160]);
     if(isMobile() && S.nav && f.id==='g1'){
-      const tags={'g-bo':['Thang bộ B',-78],'g-cho-a':['Sảnh chờ',-40],'g-tiep':['Tiếp nhận',45],'g-day18':['Dãy khám',-38]};
+      const tags={'g-bo':[null,-78],'g-cho-a':['Sảnh chờ',-40],'g-tiep':['Tiếp nhận',45],'g-day18':['Dãy khám',-38]};
       for(const r of f.data.rooms.filter(r=>tags[r.zoneId])){
         const [x,y]=P(r.zoneId==='g-tiep'?[1272,467]:r.center,0);
         const [title,dy]=tags[r.zoneId];
         if(x<40||x>w-40||y+dy<125||y+dy>h-185)continue;
-        const tag={id:r.id,label:S.lang==='vi'&&r.name.startsWith(title.split(' ')[0])?title:roomName(r),dy,tone:isShaft(r)?'stairs':''};
+        const tag={id:r.id,label:title&&S.lang==='vi'&&r.name.startsWith(title.split(' ')[0])?title:roomName(r),dy,tone:isShaft(r)?'stairs':''};
         items.push([landmarkTag(tag,esc),x,y+dy]);
       }
     }else{
@@ -606,7 +627,6 @@ function renderChrome() {
 
 // ---------------------------------------------------------------- panel
 function renderPanel() {
-  el.lang.textContent = S.lang === 'vi' ? 'VI' : 'EN';
   document.getElementById('demo-flag').textContent = T('Mô phỏng', 'Demo');
   el.hospital.textContent = S.hospital ? T(S.hospital.name, S.hospital.name_en) : '';
   document.body.classList.toggle('guiding', S.nav && !S.chat && !S.search);
@@ -678,7 +698,10 @@ function routeWarnings(p) {
   const note = T('Khoảng cách ước tính. Chưa kiểm chứng thực địa.', 'Estimated distances. Not field verified.');
   if (!gaps.length) return '<div class="twin-note">' + note + '</div>';
   const items = gaps.map(g => {
-    if (g.link) return T('Thang bộ B giữa tầng 1 và tầng hầm', 'Stairs B between ground floor and basement');
+    if (g.link && p.transfer) {
+      const {a,b} = p.transfer;
+      return roomName(roomOf(a)) + ' · ' + floorName(a.floor) + ' ↔ ' + floorName(b.floor);
+    }
     const rooms = floorOf(g.floor).data.rooms;
     const label = id => roomName(rooms.find(r => r.zoneId === id));
     return floorName(g.floor) + ' · ' + label(g.from) + ' → ' + label(g.to);
@@ -724,7 +747,7 @@ function roomCardHtml() {
   const spot = isPoint(S.sel), r = spot ? null : roomOf(S.sel);
   if (!spot && !r) return '';
   const title = spot ? T('Vị trí đã chọn', 'Selected spot') : roomName(r);
-  const alt = spot ? placeName(S.sel) : roomAlt(r);
+  const alt = spot ? placeName(S.sel) : '';
   return `<div class="room-card">
       <div class="room-head">
         <div class="swatch" style="background:${spot ? 'var(--blue)' : esc(r.color || '#90a4ae')}"></div>
@@ -733,7 +756,7 @@ function roomCardHtml() {
         </div>
         <button class="icon-btn" data-action="close-room" aria-label="${esc(T('Đóng', 'Close'))}"><span class="ms md">close</span></button>
       </div>
-      ${r?.alerts?.length ? '<div class="twin-note">' + r.alerts.map(a => esc(a.message)).join("<br>") + "</div>" : ""}
+      ${r?.alerts?.length ? '<div class="twin-note">' + r.alerts.map(a => esc(T(a.message, a.message_en || a.message))).join("<br>") + "</div>" : ""}
       <div class="btn-row">${spot
         ? `<button class="btn btn-primary" data-action="route-from-room"><span class="ms md">my_location</span>${esc(T('Tôi đang ở đây', 'I am here'))}</button>
            <button class="btn btn-outline" data-action="route-to-room"><span class="ms md">directions</span>${esc(T('Đến đây', 'Go here'))}</button>`
@@ -750,6 +773,7 @@ function navHtml() {
     <div class="nav-progress">
       <div><small>${esc(T(`Bước ${S.step + 1}/${S.steps.length}`, `Step ${S.step + 1} of ${S.steps.length}`))}</small>
         <b>${esc(T(`Còn ~${remainingMinutes(S.step)} phút`, `~${remainingMinutes(S.step)} min left`))}</b></div>
+      ${compactLanguageButton()}
       <button class="icon-btn voice-btn${S.voice ? ' on' : ''}" data-action="voice" aria-pressed="${S.voice}"
         aria-label="${esc(S.voice ? T('Tắt hướng dẫn bằng giọng nói', 'Turn voice guidance off') : T('Bật hướng dẫn bằng giọng nói', 'Turn voice guidance on'))}"><span class="ms">${S.voice ? 'volume_up' : 'volume_off'}</span></button>
       ${navigator.mediaDevices?.getUserMedia ? `<button class="icon-btn" data-action="ar" aria-label="${esc(T('Chỉ đường bằng camera', 'Camera directions'))}"><span class="ms">photo_camera</span></button>` : ''}
@@ -775,10 +799,10 @@ function navHtml() {
 // Search keeps its input element between keystrokes; only the result list is re-rendered.
 function renderSearch() {
   let input = el.body.querySelector('#search-input');
-  if (!input) {
+  if (!input || input.lang !== S.lang) {
     el.body.innerHTML = `<div class="search-head">
         <button class="icon-btn" data-action="close-search" aria-label="${esc(T('Quay lại', 'Back'))}"><span class="ms" style="color:var(--ink)">arrow_back</span></button>
-        <div class="search-box"><input id="search-input" autocomplete="off"><button class="icon-btn" data-action="clear-query" aria-label="${esc(T('Xóa', 'Clear'))}"><span class="ms md">close</span></button></div>
+        <div class="search-box"><input id="search-input" lang="${S.lang}" autocomplete="off"><button class="icon-btn" data-action="clear-query" aria-label="${esc(T('Xóa', 'Clear'))}"><span class="ms md">close</span></button></div>
       </div>
       <div class="chips" id="quick-chips"></div>
       <div class="chips wrap floors" id="floor-chips"></div>
@@ -789,7 +813,7 @@ function renderSearch() {
     setTimeout(() => input.focus(), 0);
   }
   input.placeholder = S.search.field === 'from' ? T('Bạn đang ở đâu?', 'Where are you now?') : T('Bạn muốn đến đâu?', 'Where do you want to go?');
-  const quick = [[T('Thang máy', 'Elevator'), 'elevator', 'thang may'], [T('Vệ sinh', 'Toilet'), 'wc', 've sinh'], [T('Khám', 'Clinic'), 'stethoscope', 'kham'], [T('Quầy', 'Counter'), 'support_agent', 'quay'], [T('Cách ly', 'Isolation'), 'shield', 'cach ly']];
+  const quick = [[T('Thang máy', 'Elevator'), 'elevator', T('thang may','elevator')], [T('Vệ sinh', 'Toilet'), 'wc', T('ve sinh','toilet')], [T('Khám', 'Clinic'), 'stethoscope', T('kham','clinic')], [T('Quầy', 'Counter'), 'support_agent', T('quay','counter')], [T('Cách ly', 'Isolation'), 'shield', T('cach ly','isolation')]];
   el.body.querySelector('#quick-chips').innerHTML = quick.map(([label, icon, term]) =>
     `<button class="chip square${norm(S.search.q) === term ? ' on' : ''}" data-action="quick" data-arg="${term}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('');
   // one chip per mapped floor: browse a floor without scrolling the whole hospital or typing
@@ -802,7 +826,7 @@ function renderSearch() {
   el.body.querySelector('#results-label').textContent = where + (S.search.q.trim() || S.search.floor ? T(`${results.length} kết quả`, `${results.length} results`) : T('Tất cả phòng & khoa', 'All rooms & departments'));
   el.body.querySelector('#results').innerHTML = results.length ? results.map(({ f, r, i }) => `<button class="result" data-action="pick" data-arg="${f.id}:${i}">
       <div class="swatch" style="background:${esc(r.color || '#90a4ae')}"><span class="ms sm">${roomIcon(r)}</span></div>
-      <div class="result-text"><b>${esc(roomName(r))}</b><span>${esc(roomAlt(r) || '—')}</span></div>
+      <div class="result-text"><b>${esc(roomName(r))}</b></div>
       <span class="tag">${esc(floorName(f.id))}</span></button>`).join('')
     : `<div class="hint" style="padding:12px 16px">${esc(T('Không tìm thấy phòng phù hợp.', 'No matching rooms.'))}</div>`;
 }
@@ -1087,7 +1111,18 @@ const actions = {
     if (S.nav && S.view !== 'all') { S.follow = true; S.userMoved = false; if (!S.walked.n) go(S.view); else renderChrome(); } // follow the dot again
     else go(S.view);
   },
-  lang: () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; document.documentElement.lang = S.lang; S.steps = buildSteps(); renderAll(); },
+  lang: () => {
+    speaker.stop();
+    if (S.chat) chatHush();
+    $('map-hint').hidden = true;
+    const draft = $('chat-input')?.value;
+    S.lang = S.lang === 'vi' ? 'en' : 'vi';
+    try { localStorage.setItem('loi-kham.lang', S.lang); } catch { /* private browser */ }
+    languageChrome();
+    S.steps = buildSteps();
+    renderAll();
+    if (draft && $('chat-input')) $('chat-input').value = draft;
+  },
   'toggle-sheet': () => { el.panel.classList.toggle('collapsed'); },
   search: field => { S.search = { field, q: '', floor: null }; el.panel.classList.remove('collapsed'); el.body.innerHTML = ''; renderPanel(); },
   'close-search': () => { S.search = null; el.body.innerHTML = ''; renderPanel(); refitSoon(); },
@@ -1324,6 +1359,7 @@ sheetObserver.observe(el.top);
 const SHEET_SNAP_PX = 40, SHEET_SLOP_PX = 6, SHEET_MIN_PX = 76;
 let sheetDrag = null, sheetDragEnd = 0;
 el.panel.addEventListener('pointerdown', e => {
+  if (e.target.closest('.brand button')) return;
   if (!isMobile() || el.panel.classList.contains('full') || !e.target.closest('.sheet-handle, .brand')) return;
   sheetDrag = { id: e.pointerId, y: e.clientY, h: el.panel.offsetHeight, moved: false };
 });

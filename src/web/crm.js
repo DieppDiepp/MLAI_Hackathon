@@ -109,7 +109,7 @@ function draw() {
     if(room) pin(room.center,room.name.match(/G\d[.\d]+/)?.[0]||room.name,'watch focus');
   }
   const anchors={
-    'g-bo':['Thang bộ B',-62],'g-troi':['Giếng trời',-59],
+    'g-bo':[null,-62],'g-troi':['Giếng trời',-59],
     'g-bc':['Phát thuốc',-64],'g-thuoc':['Nhà thuốc',56]
   };
   const pins=cur==='g1'?f.data.rooms.flatMap(r=>{
@@ -117,7 +117,7 @@ function draw() {
     if(!item || (mode==='help'&&r.zoneId==='g-thuoc') || r.id===selected)return [];
     const [label,offset]=item, dy=offset*(w<540?.62:1);
     const [x,y]=project(r.zoneId==='g-troi'?[1260,1080]:r.center);
-    return [{id:r.id,label:r.name.toLocaleLowerCase('vi').startsWith(label.toLocaleLowerCase('vi'))?label:r.name,x:Math.min(w-54,x),y:y+dy,dy,tone:r.kind==='stair'?'stairs':''}];
+    return [{id:r.id,label:label&&r.name.toLocaleLowerCase('vi').startsWith(label.toLocaleLowerCase('vi'))?label:r.name,x:Math.min(w-54,x),y:y+dy,dy,tone:r.kind==='stair'?'stairs':''}];
   }):landmarks(f,project,w,h,priority,avoid).slice(0,5);
   $('labels').innerHTML=pins.map(p=>landmarkTag(p,esc)).join('')+labels.join('');
 }
