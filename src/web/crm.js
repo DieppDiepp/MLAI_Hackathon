@@ -142,7 +142,8 @@ function render() {
   });
   if(mode==='traffic')Traffic.render(level,compare);
   else if(mode==='edit'){
-    $('tabs').innerHTML=`<select aria-label="Chọn tầng">${floors.map(f=>`<option value="${esc(f.id)}" ${cur===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select>`;
+    const options=list=>list.map(f=>`<option value="${esc(f.id)}" ${cur===f.id?'selected':''}>${esc(f.name)}</option>`).join('');
+    $('tabs').innerHTML=`<select aria-label="Chọn khu vực"><optgroup label="Tháp B · Trong nhà">${options(floors.filter(TowerScene.indoor))}</optgroup><optgroup label="Ngoài trời">${options(floors.filter(f=>!TowerScene.indoor(f)))}</optgroup></select>`;
     $('tabs').firstChild.onchange=e=>openEdit(e.target.value,0);
   }else $('tabs').innerHTML=tabs.join('');
   draw();
@@ -193,6 +194,7 @@ $('list').onkeydown=e=>{if(e.target.matches('article')&&e.key==='Enter')select(e
 new ResizeObserver(draw).observe($('map'));
 fetch(API_BASE+'/api/floors').then(r=>r.json()).then(data=>{
   floors=data.floors.sort((a,b)=>b.level-a.level);
+  for(const f of floors)if(!TowerScene.indoor(f))f.name='Sân ngoài trời';
   cur=data.hospital.from.floor;
   renderer=TowerScene.create($('model'));
   renderer?.setFloors(floors.map(f=>({...f,frame:f.data.frame})),floors[0].data.width,floors[0].data.height);

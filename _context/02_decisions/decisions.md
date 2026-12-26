@@ -49,6 +49,7 @@ Mỗi quyết định ghi ngày chốt. Khi một quyết định thay đổi, s
 | D48 | Thay bản chạy Hoàn Mỹ bằng demo Tháp B, BVĐK khu vực Thủ Đức. Web và Android dùng chung bản xuất Field Twin. Cho phép suy luận cửa và nối thang bộ B, phải ghi rõ giả định. Không nối sân vào nhà khi thiếu mốc. | 2026-12-26 |
 | D49 | Giao diện Tháp B theo wireframe Lối Khám. Web và Android dùng chung lớp hiển thị data.relief, tách khỏi dữ liệu tìm đường. CRM tách yêu cầu mẫu khỏi kênh trực tuyến và ghi rõ tải sảnh mô phỏng. | 2026-12-26 |
 | D50 | Khi mở lại, web ưu tiên góc 3D trong nhà. Nối thang B bằng nét đứt và ghi rõ suy luận. Giữ nguyên cửa và cảnh báo của API khi vẽ tuyến gấp khúc. Tách minh họa ba sảnh khỏi dữ liệu khảo sát, tách thao tác trên phiếu và yêu cầu mẫu khỏi lưu tên phòng trực tuyến. | 2026-12-26 |
+| D51 | Thay cách vẽ tuyến ở D50. Web và Android trực tuyến dùng nguyên điểm, khoảng cách và thời gian của VPS cho cùng phiên bản. Sân là một khu ngoài trời được khảo sát riêng. Chỉ xếp tầng trong nhà ở góc 3D, dùng ô bản đồ nhỏ để chuyển khu. | 2026-12-26 |
 | D9 | Tài liệu viết tiếng Việt, ngắn, tường minh, không dùng gạch dài. `AGENTS.md` là file gốc, `CLAUDE.md` import `AGENTS.md`. | 2026-09-24 |
 
 ## Chưa chốt

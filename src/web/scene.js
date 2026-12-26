@@ -72,51 +72,12 @@ const TowerScene = (() => {
     return {caps,boxes};
   }
 
-  // Enter/leave a zone perpendicular to the doorway. A bend is always inside the same
-  // convex zone. Do not add a passage across an unknown boundary.
-  function corridor(pts,rooms,relief=[]){
-    const out=[pts[0]];
-    for(let i=1;i<pts.length;i++){
-      const a=pts[i-1],b=pts[i];
-      const r=rooms.find(room=>[a,b].every(p=>p.every((v,k)=>v>=room.polygon[0][k]-.06 && v<=room.polygon[2][k]+.06)));
-      if(r && Math.abs(a[0]-b[0])>.1 && Math.abs(a[1]-b[1])>.1) {
-        const side=p=>[0,1].find(k=>[0,2].some(j=>Math.abs(r.polygon[j][k]-p[k])<.06));
-        const ka=side(a),kb=side(b);
-        if(ka!=null && ka===kb){
-          // Prefer a clear cross aisle over a turn at a reception counter.
-          const midpoint=r.center[ka], gap=b[ka]-a[ka];
-          const blocked=(u,v)=>relief.some(box=>box[6]==='counter' &&
-            [0,1].every(k=>Math.min(u[k],v[k])<=box[k+2]+4 && Math.max(u[k],v[k])>=box[k]-4));
-          const m=[midpoint,a[ka]+gap*.15,b[ka]-gap*.15].find(value=>{
-            const u=[...a],v=[...b];u[ka]=v[ka]=value;
-            return !(blocked(a,u)||blocked(u,v)||blocked(v,b));
-          })??midpoint;
-          for(const p of [a,b]) {const q=[...p];q[ka]=m;out.push(q);}
-        } else if(ka===0 || kb===1) out.push([b[0],a[1]]);
-        else out.push([a[0],b[1]]);
-      }
-      out.push(b);
-    }
-    return out;
-  }
-
-  // Measure the same path the position tracker and the map use. Keep portal coordinates intact.
-  function displayPlan(plan,lookup){
+  // The VPS owns both the points and their metrics. Reject a response for another survey.
+  function displayedRoute(plan,revision){
     if(plan.error)return plan;
-    let total=0;
-    const {pxPerM,walkSpeedMps,floorChangeSec}=plan.assumptions;
-    const segments=plan.segments.map(seg=>{
-      const data=lookup(seg.floor).data;
-      const pts=corridor(seg.pts,data.rooms,data.relief);
-      const [sx,sy]=pxPerM[seg.floor];
-      let len=0;
-      for(let i=1;i<pts.length;i++)len+=Math.hypot((pts[i][0]-pts[i-1][0])/sx,(pts[i][1]-pts[i-1][1])/sy);
-      total+=len;
-      return {...seg,pts,meters:Math.round(len)};
-    });
-    const seconds=total/walkSpeedMps+(plan.transfer?floorChangeSec:0);
-    return {...plan,segments,meters:Math.round(total),minutes:Math.max(1,Math.ceil(seconds/60))};
+    return revision && revision!==plan.revision ? {error:'revision'} : plan;
   }
+  const indoor = f => !!f && f.kind!=='outdoor' && f.id!=='san';
 
   function create(canvas) {
     const ctx=canvas.getContext('2d');
@@ -201,6 +162,6 @@ const TowerScene = (() => {
       width=w;height=h;floors=list.map(f=>({id:f.id,...geometry(f)}));
     }};
   }
-  return {create,geometry,corridor,displayPlan};
+  return {create,geometry,displayedRoute,indoor};
 })();
 if(typeof module!=='undefined')module.exports=TowerScene;

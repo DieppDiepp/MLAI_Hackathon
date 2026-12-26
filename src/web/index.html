@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400..600,0..1,0&display=block">
-  <link rel="stylesheet" href="styles.css?v=thapb-3d-3">
-  <link rel="stylesheet" href="tower.css?v=thapb-3d-3">
+  <link rel="stylesheet" href="styles.css?v=thapb-areas-4">
+  <link rel="stylesheet" href="tower.css?v=thapb-areas-4">
 </head>
 <body>
   <div class="app">
@@ -36,7 +36,10 @@
         <svg id="overlay-lines" class="overlay-lines"></svg>
         <div id="overlay-items"></div>
       </div>
-      <div id="floor-badge" class="floor-badge"></div>
+      <div class="area-header map-chrome">
+        <div id="floor-badge" class="area-current" aria-live="polite"></div>
+        <button id="area-switch" data-action="view" hidden></button>
+      </div>
       <div class="map-chrome map-controls">
         <div id="rail" class="rail"></div>
         <button id="recenter-btn" class="fab" data-action="recenter" aria-label="Căn giữa"><span class="ms">center_focus_strong</span></button>
@@ -56,14 +59,14 @@
       <button class="fab ar-close" data-action="ar-close" aria-label="Đóng camera"><span class="ms">close</span></button>
     </div>
   </div>
-  <script src="config.js?v=thapb-3d-3"></script>
-  <script src="names.js?v=thapb-3d-3"></script>
-  <script src="landmarks.js?v=thapb-3d-3"></script>
-  <script src="pdr.js?v=thapb-3d-3"></script>
-  <script src="voice.js?v=thapb-3d-3"></script>
-  <script src="scene.js?v=thapb-3d-3"></script>
-  <script src="assistant.js?v=thapb-3d-3"></script>
-  <script src="ar.js?v=thapb-3d-3"></script>
-  <script src="app.js?v=thapb-3d-3"></script>
+  <script src="config.js?v=thapb-areas-4"></script>
+  <script src="names.js?v=thapb-areas-4"></script>
+  <script src="landmarks.js?v=thapb-areas-4"></script>
+  <script src="pdr.js?v=thapb-areas-4"></script>
+  <script src="voice.js?v=thapb-areas-4"></script>
+  <script src="scene.js?v=thapb-areas-4"></script>
+  <script src="assistant.js?v=thapb-areas-4"></script>
+  <script src="ar.js?v=thapb-areas-4"></script>
+  <script src="app.js?v=thapb-areas-4"></script>
 </body>
 </html>

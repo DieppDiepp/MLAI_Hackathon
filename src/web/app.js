@@ -47,7 +47,7 @@ const el = {
   recenter: $('recenter-btn'), top: $('topbar'), canvas: $('gl-map')
 };
 const scene = TowerScene.create(el.canvas);
-const inBuilding = f => f.id !== 'san';
+const inBuilding = TowerScene.indoor;
 
 // ---------------------------------------------------------------- text helpers
 const T = (vi, en) => (S.lang === 'vi' ? vi : en);
@@ -56,7 +56,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 const floorOf = id => S.floors.find(f => f.id === id);
-const floorName = id => { const f = floorOf(id); return f ? T(f.name, f.name_en) : ''; };
+const floorName = id => { const f = floorOf(id); return !f ? '' : inBuilding(f) ? T(f.name, f.name_en) : T('Sân ngoài trời','Courtyard'); };
 const roomOf = t => { const f = t && floorOf(t.floor); return f && f.data ? f.data.rooms[t.id] : null; };
 const roomName = r => (r ? roomTitle(r, S.lang) || T('Không tên', 'Unnamed') : '');
 const roomAlt = r => (r && !isShaft(r) ? sentence(S.lang === 'en' ? r.name : r.name_en) : '');
@@ -140,7 +140,7 @@ async function updateRoute(focus = true, keepNav = false) {
     const q = new URLSearchParams({ from: targetArg(S.from), to: targetArg(S.to), pref: S.pref });
     const plan = await api(API_BASE + '/api/route?' + q);
     if (seq !== routeSeq) return; // a newer request replaced this one
-    S.plan = TowerScene.displayPlan(plan,floorOf);
+    S.plan = TowerScene.displayedRoute(plan,S.hospital.revision);
   } catch (e) {
     if (seq !== routeSeq) return;
     S.plan = { error: 'network' };
@@ -157,7 +157,7 @@ async function updateRoute(focus = true, keepNav = false) {
 function buildSteps() {
   const p = S.plan;
   if (!p || p.error) return [];
-  const m = v => Math.max(1, Math.round(v)) + ' m';
+  const m = v => v + ' m';
   const dest = placeName(S.to);
   const walk = T('Đi tới ', 'Walk to ');
   if (!p.transfer) {
@@ -179,6 +179,7 @@ function buildSteps() {
 }
 
 function remainingMinutes(fromStep) {
+  if (!fromStep && S.plan?.minutes) return S.plan.minutes;
   const a = S.plan && S.plan.assumptions;
   if (!a) return 1;
   const rest = S.steps.slice(fromStep);
@@ -190,6 +191,7 @@ function remainingMinutes(fromStep) {
 // One orthographic camera for both views. 3D: tilted + spun stack. 2D: tilt 0, plan rotated 90°
 // on portrait screens so the wide plan fills a phone. Switching views animates every field.
 function zOf(i, view) {
+  if(!inBuilding(S.floors[i]) || (view!=='all' && !inBuilding(floorOf(view))))return 0;
   if(view!=='all')return (i-S.floors.findIndex(f=>f.id===view))*GAP;
   const indoor = S.floors.filter(inBuilding);
   return (indoor.indexOf(S.floors[i])-(indoor.length-1)/2)*GAP;
@@ -424,7 +426,7 @@ function renderOverlay() {
     }
   }
 
-  const p = S.plan, visible = id => is3d || S.view === id;
+  const p = S.plan, visible = id => is3d ? inBuilding(floorOf(id)) : S.view === id;
   if (p && !p.error) {
     const s0 = p.segments[0], sl = p.segments[p.segments.length - 1];
     if (p.transfer) {
@@ -472,6 +474,14 @@ function renderOverlay() {
         items.push([landmarkTag(tag,esc),x,y+dy]);
       }
     }else{
+      if(!inBuilding(f)){
+        const header=el.map.querySelector(".area-header").getBoundingClientRect();
+        const top=header.bottom-el.map.getBoundingClientRect().top;
+        occupied.push([w/2,top/2,w,top]);
+        // Keep the second surveyed patch identifiable, even at the overview scale.
+        const crossing=f.data.rooms.find(r=>r.zoneId==='bang');
+        if(crossing&&!priority.has(crossing.id))priority.set(crossing.id,'outside');
+      }
       const points=landmarks(f,q=>P(q,0),w,h,priority,occupied,S.lang);
       for(const pt of points.filter(t=>!S.chat||(review?t.tone==='stairs'||f.data.rooms[t.id].zoneId==='g-cho-a':t.tone==='destination')).slice(0,isMobile()?5:11)){
         if(S.chat&&pt.tone==='destination'&&Chat.log.at(-1)?.action?.alias)pt.label=Chat.log.at(-1).action.alias;
@@ -540,12 +550,39 @@ function patchItems(items) {
 }
 
 // ---------------------------------------------------------------- map chrome (rail, empty card)
+// The two surveys have no shared origin. Each preview fits its own frame.
+function renderArea(view) {
+  const outdoor = S.floors.find(f=>!inBuilding(f));
+  const outside = !!outdoor && view===outdoor.id;
+  const indoorFloors=S.floors.filter(inBuilding).reverse();
+  const badge=$('floor-badge'), switcher=$('area-switch');
+  el.map.classList.toggle('outdoors',outside);
+  const routeArea=S.plan?.segments?.[0]?.floor;
+  document.body.classList.toggle('other-area',!!routeArea && inBuilding(floorOf(routeArea))===outside);
+  el.rail.hidden=outside;
+  const heading=outside?floorName(view):view==='all'?T('Tháp B · Trong nhà','Tower B · Indoors'):floorName(view);
+  const detail=outside?T('Chưa khảo sát lối vào tháp','Entrance not surveyed'):
+    view==='all'?indoorFloors.map(f=>floorName(f.id)).join(' · '):T('Trong nhà','Indoors');
+  badge.innerHTML=`<span class="ms" aria-hidden="true">${outside?'park':'apartment'}</span><div><b>${esc(heading)}</b><small>${esc(detail)}</small></div>`;
+  const preview=outside?indoorFloors[0]:outdoor;
+  switcher.hidden=!preview;
+  if(!preview)return;
+  switcher.dataset.arg=outside?'all':preview.id;
+  const [x,y,u,v]=preview.data.frame;
+  const title=outside?T('Tháp B · 3D','Tower B · 3D'):floorName(preview.id);
+  const label=document.body.classList.contains('other-area')?T('Xem lại tuyến','Show route'):
+    outside?T('Về trong nhà','Show indoors'):T('Mở bản đồ sân','Open courtyard');
+  switcher.setAttribute('aria-label',label+' · '+title);
+  switcher.innerHTML=`<svg viewBox="${x} ${y} ${u-x} ${v-y}" aria-hidden="true">
+    ${preview.data.rooms.map(r=>`<polygon points="${r.polygon.map(([px,py])=>[px,y+v-py]).join(' ')}"/>`).join('')}
+    </svg><div><b><span class="ms" aria-hidden="true">${outside?'apartment':'park'}</span>${esc(title)}</b><small>${esc(label)}</small></div><span class="ms" aria-hidden="true">chevron_right</span>`;
+}
 function renderChrome() {
   const v = S.view;
-  $('floor-badge').textContent = (v === 'all' ? T('Trong nhà · 3D','Indoor · 3D') : floorName(v)) + ' · ' + T('Mô phỏng','Demo');
+  renderArea(v);
   const btn = (key, inner, cls, label) => `<button class="${cls}" data-action="view" data-arg="${key}" aria-label="${esc(label)}">${inner}</button>`;
-  el.rail.innerHTML = [btn('all', '<span class="ms">view_in_ar</span>', v === 'all' ? 'on' : '', T('Tất cả tầng (3D)', 'All floors (3D)'))]
-    .concat([...S.floors].reverse().map(f => btn(f.id,
+  el.rail.innerHTML = [btn('all', '<span class="ms">view_in_ar</span>', v === 'all' ? 'on' : '', T('Trong nhà (3D)', 'Indoor floors (3D)'))]
+    .concat(S.floors.filter(inBuilding).reverse().map(f => btn(f.id,
       `${esc(f.short || f.level)}${onRoute(f.id) ? '<span class="dot"></span>' : ''}`,
       [v === f.id ? 'on' : '', f.data ? '' : 'dim'].join(' '), floorName(f.id))))
     .join('');
@@ -656,7 +693,9 @@ function routeHtml() {
   if (S.loading) result = `<div class="loading-row"><div class="spinner"></div>${esc(T('Đang tìm đường…', 'Finding a route…'))}</div>`;
   else if (p && p.error) {
     const shaft = S.pref === 'elevator' ? T('thang máy', 'elevator') : S.pref === 'stair' ? T('thang bộ', 'stairs') : T('thang', 'stairs or elevator');
-    const msg = [S.from.floor,S.to.floor].includes('san') && p.error!=='network'
+    const msg = p.error==='revision'
+      ? T('Bản đồ trên máy chủ đã thay đổi. Tải lại trang để dùng bản mới.', 'The map has changed. Reload to use the latest revision.')
+      : [S.from.floor,S.to.floor].some(id=>!inBuilding(floorOf(id))) && p.error!=='network'
       ? T('Chưa có lối nối được khảo sát giữa hai khu vực này. Chọn điểm trong cùng khu hoặc bắt đầu từ lối vào trong nhà.', 'These areas have no surveyed connection. Select a point in the same area.')
       : p.error === 'no-shaft'
       ? T(`Không có ${shaft} nối ${floorName(S.from.floor)} với ${floorName(S.to.floor)}. Thử chọn “Nhanh nhất”.`, `No ${shaft} connects ${floorName(S.from.floor)} and ${floorName(S.to.floor)}. Try “Fastest”.`)
@@ -665,7 +704,7 @@ function routeHtml() {
     result = `<div class="error-row"><span class="ms">error</span><div>${esc(msg)}</div></div>`;
   } else if (p) {
     const via = p.transfer ? T('qua ', 'via ') + roomName(roomOf(p.transfer.a)) : T('cùng tầng', 'same floor');
-    result = `<div class="summary"><b>${p.minutes} ${esc(T('phút', 'min'))}</b><span>≈ ${p.meters} m · ${esc(via)}</span></div>
+    result = `<div class="route-scope">${esc(inBuilding(floorOf(p.segments[0].floor))?T('Tuyến đang chọn nằm trong Tháp B.','Selected route is indoors.'):T('Tuyến đang chọn nằm ở sân ngoài trời.','Selected route is outdoors.'))}</div><div class="summary"><b>${p.minutes} ${esc(T('phút', 'min'))}</b><span>≈ ${p.meters} m · ${esc(via)}</span></div>
       ${routeWarnings(p)}
       <button class="btn btn-primary" data-action="start-nav"><span class="ms fill md">navigation</span>${esc(T('Bắt đầu chỉ đường', 'Start directions'))}</button>
       <div class="section-label">${esc(T('Các bước', 'Steps'))}</div>
@@ -754,8 +793,8 @@ function renderSearch() {
   el.body.querySelector('#quick-chips').innerHTML = quick.map(([label, icon, term]) =>
     `<button class="chip square${norm(S.search.q) === term ? ' on' : ''}" data-action="quick" data-arg="${term}"><span class="ms sm">${icon}</span>${esc(label)}</button>`).join('');
   // one chip per mapped floor: browse a floor without scrolling the whole hospital or typing
-  const floors = [[null, T('Tất cả tầng', 'All floors'), T('Tất cả tầng', 'All floors')]]
-    .concat(S.floors.filter(f => f.data).map(f => [f.id, f.short || String(f.level), floorName(f.id)]));
+  const floors = [[null, T('Tất cả khu vực', 'All areas'), T('Tất cả khu vực', 'All areas')]]
+    .concat(S.floors.filter(f=>f.data).sort((a,b)=>Number(inBuilding(b))-Number(inBuilding(a))).map(f => [f.id, inBuilding(f)?f.short || String(f.level):floorName(f.id), floorName(f.id)]));
   el.body.querySelector('#floor-chips').innerHTML = floors.map(([id, label, name]) =>
     `<button class="chip square${S.search.floor === id ? ' on' : ''}" data-action="search-floor" data-arg="${id || ''}" aria-label="${esc(name)}">${id ? '' : '<span class="ms sm">layers</span>'}${esc(label)}</button>`).join('');
   const results = searchRooms(S.search.q, S.search.floor);
@@ -1037,7 +1076,12 @@ function reroute() {
 }
 
 const actions = {
-  view: v => { if (S.view !== v) go(v); },
+  view: v => {
+    if (S.view === v) return;
+    if(S.sel){ S.sel=null; renderPanel(); }
+    $('map-hint').hidden=true;
+    go(v);
+  },
   mode: () => toggleMode(),
   recenter: () => {
     if (S.nav && S.view !== 'all') { S.follow = true; S.userMoved = false; if (!S.walked.n) go(S.view); else renderChrome(); } // follow the dot again

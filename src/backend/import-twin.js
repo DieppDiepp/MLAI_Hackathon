@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const PX = 24;
 const levels = {
   ham: [-1, 'B1', 'Tầng hầm', 'Basement'],
-  san: [0, 'S', 'Ngoài trời', 'Courtyard'],
+  san: [0, 'Sân', 'Sân ngoài trời', 'Courtyard'],
   g1: [1, '1', 'Tầng 1', 'Ground floor']
 };
 
@@ -75,7 +75,7 @@ function floor(l, shaft, bounds) {
   }
   const xs = rooms.flatMap(r=>r.polygon.map(p=>p[0])), ys = rooms.flatMap(r=>r.polygon.map(p=>p[1]));
   const frame = [Math.min(...xs)-PX,Math.min(...ys)-PX,Math.max(...xs)+PX,Math.max(...ys)+PX];
-  return {id:l.id,level,short,name,name_en,data:{width:bounds.width,height:bounds.height,
+  return {id:l.id,level,short,name,...(l.id==='san'?{kind:'outdoor'}:{}),name_en,data:{width:bounds.width,height:bounds.height,
     frame,scale:{px_per_m:[PX,PX]},rooms,relief:relief(l,bounds,PX,rooms),next:routes(rooms)}};
 }
 
