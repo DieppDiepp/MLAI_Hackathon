@@ -80,3 +80,15 @@ test('architectural detail is decorative and wall gaps remain open',()=>{
     }
   }
 });
+
+test('both B landings share a bilingual name and all survey notes have translations', () => {
+  const all = floors.flatMap(f => f.data.rooms);
+  const landings = all.filter(r => r.link === 'B-stairs');
+  assert.deepEqual(landings.map(r => [r.name,r.name_en]), Array(2).fill(['Thang bộ B','Stairs B']));
+  for (const r of all) {
+    assert.ok(r.name_en?.trim(), r.zoneId);
+    assert.equal(r.name.startsWith('≈'), r.name_en.startsWith('≈'));
+    for (const a of r.alerts) assert.ok(a.message_en?.trim(), a.message);
+  }
+  assert.deepEqual(floors.filter(f => f.kind === 'outdoor').map(f => f.id), ['san']);
+});

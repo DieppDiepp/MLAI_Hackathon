@@ -1,4 +1,5 @@
 // Compile a verified Field Twin walk-building export into one web + Android demo bundle.
+const labels = require('./twin-labels.json');
 const {relief,paintZone} = require("./relief");
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +9,7 @@ const PX = 24;
 const levels = {
   ham: [-1, 'B1', 'Tầng hầm', 'Basement'],
   san: [0, 'Sân', 'Sân ngoài trời', 'Courtyard'],
-  g1: [1, '1', 'Tầng 1', 'Ground floor']
+  g1: [1, '1', 'Tầng 1', 'Floor 1']
 };
 
 function portal(a, b) {
@@ -48,11 +49,12 @@ function floor(l, shaft, bounds) {
     const left = (x+l.offset[0]-bounds.x)*PX, top = (y+l.offset[1]-bounds.y)*PX;
     const right = left+w*PX, bottom = top+h*PX;
     const stair = (l.id===shaft.low && zoneId===shaft.from) || (l.id===shaft.high && zoneId===shaft.to);
+    const name = stair ? 'Thang bộ B' : label;
     const color = paintZone(zoneId,label);
-    return {id, zoneId, name:label, color, text_color:'#16344c', frame,
+    return {id, zoneId, name, name_en:labels.rooms[name], color, text_color:'#16344c', frame,
       polygon:[[left,top],[right,top],[right,bottom],[left,bottom]], center:[(left+right)/2,(top+bottom)/2],
       ...(stair && {kind:'stair',link:shaft.tag,transferInferred:true,transferEvidence:shaft.evidence}),
-      alerts:l.alerts.filter(a=>a[0]===zoneId).map(([,frame,message])=>({frame,message})), edges:[]};
+      alerts:l.alerts.filter(a=>a[0]===zoneId).map(([,frame,message])=>({frame,message,message_en:labels.alerts[message]})), edges:[]};
   });
   const byId = new Map(rooms.map(r=>[r.zoneId,r]));
   function join(a,b,status,evidence=[],origin='studio') {

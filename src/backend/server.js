@@ -44,7 +44,7 @@ app.get('/api/floors', (req, res) => {
   res.json({
     hospital: HOSPITAL,
     positioning,
-    floors: FLOORS.map(({ id, level, short, name, name_en, data }) => ({ id, level, short, name, name_en, data }))
+    floors: FLOORS.map(({ id, level, kind, short, name, name_en, data }) => ({ id, level, kind, short, name, name_en, data }))
   });
 });
 
